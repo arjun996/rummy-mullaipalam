@@ -482,10 +482,11 @@ export default function GameTable({
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             onClick={toggleFullscreen}
-            className="p-1 sm:p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer active:scale-95"
-            title="Fullscreen / Rotate to Landscape"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-amber-300 border border-amber-500/40 text-xs landscape:text-[10px] font-bold cursor-pointer active:scale-95 shadow-sm"
+            title="സ്ക്രീൻ തിരിക്കുക / Fullscreen Landscape"
           >
-            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-amber-400" /> : <Maximize2 className="w-3.5 h-3.5 text-slate-300" />}
+            <Smartphone className="w-3.5 h-3.5 rotate-90 text-amber-400" />
+            <span className="hidden sm:inline">Rotate</span>
           </button>
           <button
             onClick={onToggleSound}

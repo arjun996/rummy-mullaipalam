@@ -4,6 +4,7 @@ import RoomLobby from './components/RoomLobby';
 import GameTable from './components/GameTable';
 import ScoreBoard from './components/ScoreBoard';
 import OfflineGame from './components/OfflineGame';
+import RotatePrompt from './components/RotatePrompt';
 import { toggleSound, isSoundEnabled } from './utils/audio';
 import {
   Sparkles,
@@ -240,6 +241,9 @@ export default function App() {
 
   return (
     <div className="h-full w-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans">
+      {/* SCREEN ROTATE TO LANDSCAPE PROMPT OVERLAY */}
+      <RotatePrompt />
+
       {/* ERROR TOAST */}
       {errorMessage && (
         <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-2xl flex items-center gap-2 animate-bounce">
@@ -302,6 +306,32 @@ export default function App() {
               </button>
             </div>
           )}
+
+          {/* Quick Rotate to Landscape Button */}
+          <button
+            onClick={async () => {
+              try {
+                if (!document.fullscreenElement) {
+                  await document.documentElement.requestFullscreen?.();
+                }
+                if (screen.orientation && screen.orientation.lock) {
+                  await screen.orientation.lock('landscape');
+                }
+              } catch (err) {}
+            }}
+            className="p-3 rounded-2xl bg-gradient-to-r from-blue-950/70 via-slate-900 to-indigo-950/70 border border-blue-400/50 hover:border-blue-300 text-blue-200 text-xs font-bold flex items-center justify-between gap-2 shadow-lg active:scale-95 transition-all cursor-pointer"
+          >
+            <div className="flex items-center gap-2.5">
+              <span className="text-xl">🔄</span>
+              <div className="text-left">
+                <div className="text-xs font-bold text-white">സ്ക്രീൻ ലാൻഡ്‌സ്‌കേപ്പ് ആക്കുക</div>
+                <div className="text-[10px] text-blue-300">Rotate to Landscape & Fullscreen</div>
+              </div>
+            </div>
+            <span className="px-2.5 py-1 rounded-lg bg-blue-500/20 text-blue-300 border border-blue-400/40 text-[10px] font-black uppercase">
+              Rotate ⛶
+            </span>
+          </button>
 
           {/* iOS Safari Guide Modal */}
           {showIosPrompt && (

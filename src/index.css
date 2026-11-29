@@ -69,3 +69,20 @@
   background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
   animation: shimmer 2s infinite;
 }
+
+/* Phone 90-degree Rotation Animation for Landscape Prompt */
+@keyframes rotatePhoneAnimation {
+  0%, 15% {
+    transform: rotate(0deg);
+  }
+  45%, 70% {
+    transform: rotate(-90deg);
+  }
+  90%, 100% {
+    transform: rotate(0deg);
+  }
+}
+
+.animate-rotatePhone {
+  animation: rotatePhoneAnimation 2.8s infinite ease-in-out;
+}
