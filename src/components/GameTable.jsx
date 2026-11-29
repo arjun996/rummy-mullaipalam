@@ -287,8 +287,14 @@ export default function GameTable({
     }
   };
 
+  const handleDragOverSlot = (e) => {
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+  };
+
   const handleDropOnSlot = (e, toGroupIndex) => {
     e.preventDefault();
+    e.stopPropagation();
     try {
       const raw = e.dataTransfer.getData('text/plain');
       if (raw) {
@@ -890,7 +896,8 @@ export default function GameTable({
               <div
                 key={groupIdx}
                 onClick={() => handleSlotClick(groupIdx)}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                onDragOver={handleDragOverSlot}
+                onDragEnter={handleDragOverSlot}
                 onDrop={(e) => handleDropOnSlot(e, groupIdx)}
                 className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md ${
                   isGroupPure
@@ -953,7 +960,7 @@ export default function GameTable({
                 </div>
 
                 {/* Overlapping Cards Container in this slot - Spaced so rank and suit are 100% visible on every card! */}
-                <div className="flex items-center -space-x-4 sm:-space-x-5 landscape:-space-x-4.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-4 sm:pr-5 overflow-x-auto overflow-y-visible min-h-[76px] sm:min-h-[105px] landscape:min-h-[76px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex items-center -space-x-5 sm:-space-x-7 landscape:-space-x-5.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-5 sm:pr-7 overflow-x-auto overflow-y-visible min-h-[88px] sm:min-h-[118px] landscape:min-h-[84px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place

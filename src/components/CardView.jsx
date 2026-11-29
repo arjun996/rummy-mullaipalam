@@ -138,13 +138,13 @@ export default function CardView({
   const isCourt = card.rank === 'K' || card.rank === 'Q' || card.rank === 'J';
   const isAce = card.rank === 'A';
 
-  // Responsive sizing classes (Larger, bold, clearly readable on all devices)
+  // Responsive sizing classes (Generous, bold, highly legible playing cards)
   const sizeClasses = {
-    xs: 'w-11 h-16 sm:w-13 sm:h-18 text-[11px]',
-    sm: 'w-13 h-18 sm:w-15 sm:h-21 text-xs',
-    md: 'w-14 h-20 sm:w-17 sm:h-24 landscape:w-13 landscape:h-18.5 text-xs sm:text-sm',
-    lg: 'w-16 h-22 sm:w-20 sm:h-28 text-sm sm:text-base',
-  }[size] || 'w-14 h-20 sm:w-17 sm:h-24 landscape:w-13 landscape:h-18.5 text-xs sm:text-sm';
+    xs: 'w-13 h-19 sm:w-15 sm:h-21 text-xs',
+    sm: 'w-15 h-21 sm:w-17 sm:h-24 text-xs sm:text-sm',
+    md: 'w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 text-xs sm:text-sm',
+    lg: 'w-18 h-26 sm:w-23 sm:h-32 text-sm sm:text-base',
+  }[size] || 'w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 text-xs sm:text-sm';
 
   return (
     <div
