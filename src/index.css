@@ -50,10 +50,11 @@
   position: relative;
 }
 
-/* Card elevation when selected */
+/* Card elevation when selected - Pop up above and beyond container */
 .card-selected {
-  transform: translateY(-14px);
-  box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.6), 0 0 0 2.5px #38bdf8;
+  transform: translateY(-20px) scale(1.05) !important;
+  z-index: 50 !important;
+  box-shadow: 0 16px 32px -4px rgba(0, 0, 0, 0.75), 0 0 0 3px #38bdf8 !important;
 }
 
 /* Shimmer effect for joker badge */

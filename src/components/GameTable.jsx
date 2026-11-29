@@ -438,6 +438,10 @@ export default function GameTable({
   const drawnCardObj = me?.hand?.find(c => c.id === newlyDrawnCardId) ||
     (isDiscardPhase && me?.hand?.length === 14 ? me.hand[me.hand.length - 1] : null);
 
+  // User requirement: "aa eduth card center sectionil kanikkunnille avide ath matram alla ozhivakkan vere card aan select cheiyunnathenil ath venam kanikkan ennit avide ulla ozhivakkal click cheithalum select cheitha card venm pokan"
+  const selectedCardObj = me?.hand?.find(c => c.id === cardIdToDiscard);
+  const activeDiscardCard = selectedCardObj || drawnCardObj;
+
   // Quick discard the drawn card
   const handleDiscardDrawnCard = () => {
     if (drawnCardObj) {
@@ -740,35 +744,43 @@ export default function GameTable({
             </span>
           </div>
 
-          {/* Newly Drawn Card Dock (Directly on table felt beside Discard - zero extra vertical space!) */}
-          {isDiscardPhase && drawnCardObj && (
+          {/* Active Discard / Drawn Card Dock (Directly on table felt beside Discard - syncs with any card selected to discard) */}
+          {isDiscardPhase && activeDiscardCard && (
             <div className="flex items-center gap-2 pl-2 sm:pl-3 ml-1 sm:ml-2 border-l border-emerald-500/40 animate-fadeIn">
               <div
                 className="relative flex-shrink-0 cursor-grab active:cursor-grabbing"
                 draggable={true}
-                onDragStart={(e) => handleDragStart(e, drawnCardObj.id, -1)}
+                onDragStart={(e) => handleDragStart(e, activeDiscardCard.id, -1)}
               >
                 <CardView
-                  card={drawnCardObj}
-                  isSelected={selectedCardIds.includes(drawnCardObj.id)}
-                  onClick={() => handleCardClick(drawnCardObj)}
-                  isJoker={isCardJoker(drawnCardObj, room?.wildJoker)}
-                  isNewlyDrawn={true}
+                  card={activeDiscardCard}
+                  isSelected={true}
+                  onClick={() => handleCardClick(activeDiscardCard)}
+                  isJoker={isCardJoker(activeDiscardCard, room?.wildJoker)}
+                  isNewlyDrawn={activeDiscardCard.id === drawnCardObj?.id}
                   size="md"
                 />
               </div>
               <div className="flex flex-col text-left gap-1">
-                <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 text-[8px] sm:text-[9px] font-black uppercase text-center">
-                  Drawn Card
+                <span className={`px-1.5 py-0.5 rounded text-slate-950 text-[8px] sm:text-[9px] font-black uppercase text-center ${
+                  selectedCardObj ? 'bg-amber-400' : 'bg-emerald-400'
+                }`}>
+                  {selectedCardObj ? 'Selected' : 'Drawn Card'}
                 </span>
                 <button
                   type="button"
-                  onClick={handleDiscardDrawnCard}
-                  className="px-2 py-0.5 sm:py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] shadow active:scale-95 flex items-center gap-1 cursor-pointer"
-                  title="Quick Discard Drawn Card"
+                  onClick={() => {
+                    playDiscardSound();
+                    vibrateMobile(40);
+                    onDiscardCard(activeDiscardCard.id);
+                    setSelectedCardIds([]);
+                    setNewlyDrawnCardId(null);
+                  }}
+                  className="px-2.5 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-[10px] sm:text-xs shadow-lg active:scale-95 flex items-center gap-1 cursor-pointer ring-1 ring-white"
+                  title="ഈ കാർഡ് ഒഴിവാക്കുക"
                 >
                   <span>ഒഴിവാക്കുക</span>
-                  <ArrowRight className="w-3 h-3" />
+                  <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
@@ -776,8 +788,8 @@ export default function GameTable({
         </div>
 
         {/* Real-time Hand Score & Declarable Status Banner */}
-        <div className="my-0.5 px-2.5 sm:px-3 py-1 rounded-xl bg-black/60 border border-emerald-800/60 backdrop-blur-md flex items-center justify-between text-xs">
-          <div className="flex items-center gap-2 sm:gap-3">
+        <div className="my-0.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-black/75 border border-emerald-800/80 backdrop-blur-md flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-1.5">
               <span className="text-slate-400 text-[10px] sm:text-[11px]">കാർഡുകൾ:</span>
               <span className={`text-[10px] sm:text-xs font-black px-1.5 sm:px-2 py-0.5 rounded-lg ${
@@ -829,21 +841,22 @@ export default function GameTable({
           </div>
 
           {/* Quick Discard / Declare Action Buttons inside the main middle banner (Right above player cards for instant reach) */}
-          <div className="flex items-center gap-1 sm:gap-2">
+          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
             {isDiscardPhase && (
               <button
                 type="button"
                 onClick={handleDiscard}
-                disabled={selectedCardIds.length !== 1}
-                className={`px-3 py-1 sm:py-1.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all flex items-center gap-1 shadow-lg ${
-                  selectedCardIds.length === 1
+                className={`px-3 py-1.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all flex items-center gap-1.5 shadow-lg ${
+                  cardIdToDiscard || drawnCardObj
                     ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 text-slate-950 ring-2 ring-white animate-pulse cursor-pointer'
                     : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
                 }`}
                 title="സെലക്ട് ചെയ്ത കാർഡ് ഒഴിവാക്കുക"
               >
-                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>{selectedCardIds.length === 1 ? 'Discard (ഒഴിവാക്കുക)' : 'കാർഡ് തൊട്ട് ഒഴിവാക്കുക'}</span>
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-950" />
+                <span className="whitespace-nowrap">
+                  {cardIdToDiscard ? 'Discard (ഒഴിവാക്കുക)' : 'കാർഡ് ഒഴിവാക്കുക'}
+                </span>
               </button>
             )}
 
@@ -858,10 +871,10 @@ export default function GameTable({
                     alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-xs sm:text-sm border-2 border-white cursor-pointer active:scale-95"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-xs sm:text-sm border-2 border-white cursor-pointer active:scale-95 flex-shrink-0 whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4 text-slate-950" />
-                <span>🏆 JAICHU! SHOW / DECLARE</span>
+                <span>🏆 JAICHU! SHOW</span>
               </button>
             )}
           </div>
@@ -885,7 +898,7 @@ export default function GameTable({
         )}
 
         {/* 4 SLOTS CARD AREA (Requested by user: 4 inte oru set 3 inte 3 set card vekkan ulla slotes) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1 sm:gap-2 my-0.5 sm:my-1 landscape:my-0">
+        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1 sm:gap-2 my-0.5 sm:my-1 landscape:my-0 overflow-visible pt-2">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -899,7 +912,7 @@ export default function GameTable({
                 onDragOver={handleDragOverSlot}
                 onDragEnter={handleDragOverSlot}
                 onDrop={(e) => handleDropOnSlot(e, groupIdx)}
-                className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md ${
+                className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md overflow-visible relative ${
                   isGroupPure
                     ? 'bg-emerald-950/50 border-emerald-400/80 ring-1 ring-emerald-500/40 shadow-emerald-950/50'
                     : isGroupImpure
