@@ -227,7 +227,7 @@ export function isValidSet(group, wildJoker) {
 
 // Evaluate a single group (returns 'pure_seq' | 'impure_seq' | 'set' | 'invalid')
 export function evaluateGroup(group, wildJoker) {
-  if (!group || group.length === 0) return 'invalid';
+  if (!group || group.length === 0) return 'empty';
   if (isPureSequence(group, wildJoker)) return 'pure_seq';
   if (isImpureSequence(group, wildJoker)) return 'impure_seq';
   if (isValidSet(group, wildJoker)) return 'set';
@@ -300,8 +300,9 @@ export function calculateHandScore(groups, wildJoker) {
   const hasPure = pureSeqCount >= 1;
   const hasSecond = (pureSeqCount >= 2) || (pureSeqCount >= 1 && secondSeqCount >= 1);
 
-  // If valid declaration (at least 1 pure + at least 1 other sequence + all other groups are valid)
-  const allGroupsValid = groupEvals.every(ge => ge.type !== 'invalid');
+  // If valid declaration (at least 1 pure + at least 1 other sequence + all non-empty groups are valid)
+  const nonEmptyEvals = groupEvals.filter(ge => ge.group.length > 0);
+  const allGroupsValid = nonEmptyEvals.length >= 2 && nonEmptyEvals.every(ge => ge.type !== 'invalid' && ge.type !== 'empty');
   const allCardsGrouped = groups.flat().length === 13;
 
   if (hasPure && hasSecond && allGroupsValid && allCardsGrouped) {
@@ -311,6 +312,8 @@ export function calculateHandScore(groups, wildJoker) {
       groupEvals,
       pureSeqCount,
       secondSeqCount,
+      hasPure: true,
+      hasSecond: true,
       reason: 'Valid Declaration! Jaichu!'
     };
   }
@@ -360,47 +363,310 @@ export function calculateHandScore(groups, wildJoker) {
   };
 }
 
-// Auto-group cards intelligently for player convenience
-export function autoGroupCards(cards, wildJoker) {
-  if (!cards || cards.length === 0) return [[], [], [], []];
+function getCombinations(arr, k) {
+  if (k === 0) return [[]];
+  if (arr.length < k) return [];
+  if (arr.length === k) return [arr];
+  const [first, ...rest] = arr;
+  const withFirst = getCombinations(rest, k - 1).map(c => [first, ...c]);
+  const withoutFirst = getCombinations(rest, k);
+  return [...withFirst, ...withoutFirst];
+}
 
-  // Sort cards by suit and rank
-  const sorted = [...cards].sort((a, b) => {
-    if (a.isPrintedJoker) return 1;
-    if (b.isPrintedJoker) return -1;
-    if (a.suit !== b.suit) return a.suit.localeCompare(b.suit);
-    return RANK_ORDER[a.rank] - RANK_ORDER[b.rank];
+function findCandidateMelds(cards, wildJoker) {
+  const candidates = [];
+  const seenSignatures = new Set();
+
+  function addCandidate(meldCards, type) {
+    const ids = meldCards.map(c => c.id).sort().join(',');
+    const sig = type + ':' + ids;
+    if (seenSignatures.has(sig)) return;
+    seenSignatures.add(sig);
+
+    let savedPoints = 0;
+    for (const c of meldCards) {
+      if (!isCardJoker(c, wildJoker)) {
+        savedPoints += RANK_VALUES[c.rank] || 0;
+      }
+    }
+
+    candidates.push({
+      cards: meldCards,
+      cardIds: new Set(meldCards.map(c => c.id)),
+      type,
+      savedPoints,
+      length: meldCards.length
+    });
+  }
+
+  // 1. Pure Sequences
+  const nonJokers = cards.filter(c => !isCardJoker(c, wildJoker));
+  const suitMap = {};
+  for (const c of nonJokers) {
+    if (!suitMap[c.suit]) suitMap[c.suit] = [];
+    suitMap[c.suit].push(c);
+  }
+
+  for (const suit of Object.keys(suitMap)) {
+    const suitCards = suitMap[suit];
+    if (suitCards.length < 3) continue;
+
+    const byRank = {};
+    for (const c of suitCards) {
+      if (!byRank[c.rank]) byRank[c.rank] = [];
+      byRank[c.rank].push(c);
+    }
+    const uniqueRanks = Object.keys(byRank);
+    if (uniqueRanks.length < 3) continue;
+
+    // Low Ace
+    const lowRanks = [...uniqueRanks].sort((a, b) => RANK_ORDER[a] - RANK_ORDER[b]);
+    checkRuns(lowRanks, byRank, false);
+
+    // High Ace
+    if (byRank['A']) {
+      const highRanks = [...uniqueRanks].sort((a, b) => {
+        const va = a === 'A' ? 14 : RANK_ORDER[a];
+        const vb = b === 'A' ? 14 : RANK_ORDER[b];
+        return va - vb;
+      });
+      checkRuns(highRanks, byRank, true);
+    }
+  }
+
+  function checkRuns(sortedRanks, byRank, isAceHigh) {
+    for (let len = 3; len <= Math.min(5, sortedRanks.length); len++) {
+      for (let i = 0; i <= sortedRanks.length - len; i++) {
+        let isConsecutive = true;
+        for (let j = 0; j < len - 1; j++) {
+          const r1 = sortedRanks[i + j];
+          const r2 = sortedRanks[i + j + 1];
+          const v1 = (isAceHigh && r1 === 'A') ? 14 : RANK_ORDER[r1];
+          const v2 = (isAceHigh && r2 === 'A') ? 14 : RANK_ORDER[r2];
+          if (v2 !== v1 + 1) {
+            isConsecutive = false;
+            break;
+          }
+        }
+        if (isConsecutive) {
+          const runCards = [];
+          for (let j = 0; j < len; j++) {
+            runCards.push(byRank[sortedRanks[i + j]][0]);
+          }
+          if (isPureSequence(runCards, wildJoker)) {
+            addCandidate(runCards, 'pure_seq');
+          }
+        }
+      }
+    }
+  }
+
+  // 2. Impure Sequences (Sequences with jokers)
+  const jokers = cards.filter(c => isCardJoker(c, wildJoker));
+  if (jokers.length > 0) {
+    for (const suit of Object.keys(suitMap)) {
+      const suitCards = suitMap[suit];
+      const byRank = {};
+      for (const c of suitCards) {
+        if (!byRank[c.rank]) byRank[c.rank] = c;
+      }
+      const uniqueCards = Object.values(byRank);
+
+      for (let len = 3; len <= 5; len++) {
+        for (let numNats = 1; numNats < len; numNats++) {
+          const numJokers = len - numNats;
+          if (numJokers > jokers.length) continue;
+          const combos = getCombinations(uniqueCards, numNats);
+          for (const natCombo of combos) {
+            const fullCombo = [...natCombo, ...jokers.slice(0, numJokers)];
+            if (isImpureSequence(fullCombo, wildJoker) && !isPureSequence(fullCombo, wildJoker)) {
+              addCandidate(fullCombo, 'impure_seq');
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // 3. Sets (Triplets / Quartets)
+  const rankMap = {};
+  for (const c of nonJokers) {
+    if (!rankMap[c.rank]) rankMap[c.rank] = [];
+    rankMap[c.rank].push(c);
+  }
+
+  for (const rank of Object.keys(rankMap)) {
+    const list = rankMap[rank];
+    const bySuit = {};
+    for (const c of list) {
+      if (!bySuit[c.suit]) bySuit[c.suit] = c;
+    }
+    const uniqueSuitCards = Object.values(bySuit);
+
+    for (let setSize = 3; setSize <= 4; setSize++) {
+      for (let numNats = Math.min(uniqueSuitCards.length, setSize); numNats >= 1; numNats--) {
+        const numJokers = setSize - numNats;
+        if (numJokers > jokers.length) continue;
+        const combos = getCombinations(uniqueSuitCards, numNats);
+        for (const natCombo of combos) {
+          const fullSet = [...natCombo, ...jokers.slice(0, numJokers)];
+          if (isValidSet(fullSet, wildJoker)) {
+            addCandidate(fullSet, 'set');
+          }
+        }
+      }
+    }
+  }
+
+  return candidates;
+}
+
+// Auto-group cards intelligently minimizing points and placing sets into distinct boxes
+export function autoGroupCards(cards, wildJoker) {
+  if (!cards || cards.length === 0) return [[], [], [], [], []];
+
+  const candidates = findCandidateMelds(cards, wildJoker);
+
+  // Sort candidates: pure sequence first, then impure sequence, then set, then by highest saved points
+  const typePriority = { 'pure_seq': 3, 'impure_seq': 2, 'set': 1 };
+  candidates.sort((a, b) => {
+    if (typePriority[a.type] !== typePriority[b.type]) {
+      return typePriority[b.type] - typePriority[a.type];
+    }
+    return b.savedPoints - a.savedPoints;
   });
 
-  // Distribute into 4 slots: slot 1 (up to 4 cards), slot 2 (up to 3 cards), slot 3 (up to 3 cards), slot 4 (up to 3 cards)
-  const g1 = [];
-  const g2 = [];
-  const g3 = [];
-  const g4 = [];
+  let bestScore = null;
+  let bestSelection = [];
 
-  // Group by suits first
-  const suitMap = {};
-  for (const c of sorted) {
-    const key = c.isPrintedJoker ? 'PJ' : c.suit;
-    if (!suitMap[key]) suitMap[key] = [];
-    suitMap[key].push(c);
+  function isBetter(newScore, newSel, oldScore, oldSel) {
+    if (!oldScore) return true;
+    if (newScore.points < oldScore.points) return true;
+    if (newScore.points > oldScore.points) return false;
+    if (newScore.hasPure && !oldScore.hasPure) return true;
+    if (!newScore.hasPure && oldScore.hasPure) return false;
+    if (newScore.hasSecond && !oldScore.hasSecond) return true;
+    if (!newScore.hasSecond && oldScore.hasSecond) return false;
+    const newCardCount = newSel.reduce((sum, s) => sum + s.cards.length, 0);
+    const oldCardCount = oldSel.reduce((sum, s) => sum + s.cards.length, 0);
+    return newCardCount > oldCardCount;
   }
 
-  const suitKeys = Object.keys(suitMap);
-  const groups = [[], [], [], [], []];
+  function search(idx, currentSelection, usedCardIds) {
+    const remainingCards = cards.filter(c => !usedCardIds.has(c.id));
+    const groupsToEval = [...currentSelection.map(s => s.cards), remainingCards];
+    const evalRes = calculateHandScore(groupsToEval, wildJoker);
 
-  let currentGroupIdx = 0;
-  for (const key of suitKeys) {
-    const list = suitMap[key];
-    for (const card of list) {
-      // Find a group with room
-      if (groups[currentGroupIdx].length >= 4 && currentGroupIdx < 4) {
-        currentGroupIdx++;
-      }
-      groups[currentGroupIdx].push(card);
+    if (isBetter(evalRes, currentSelection, bestScore, bestSelection)) {
+      bestScore = evalRes;
+      bestSelection = [...currentSelection];
     }
-    if (currentGroupIdx < 4) currentGroupIdx++;
+
+    if (currentSelection.length >= 4) return;
+
+    for (let i = idx; i < candidates.length; i++) {
+      const cand = candidates[i];
+      let overlap = false;
+      for (const id of cand.cardIds) {
+        if (usedCardIds.has(id)) {
+          overlap = true;
+          break;
+        }
+      }
+      if (overlap) continue;
+
+      for (const id of cand.cardIds) usedCardIds.add(id);
+      currentSelection.push(cand);
+
+      search(i + 1, currentSelection, usedCardIds);
+
+      currentSelection.pop();
+      for (const id of cand.cardIds) usedCardIds.delete(id);
+    }
   }
 
-  return groups;
+  search(0, [], new Set());
+
+  // Extract chosen melds and order: Pure sequences first, Impure sequences next, Sets next
+  const usedIds = new Set();
+  const pures = bestSelection.filter(m => m.type === 'pure_seq');
+  const impures = bestSelection.filter(m => m.type === 'impure_seq');
+  const sets = bestSelection.filter(m => m.type === 'set');
+  const orderedMelds = [...pures, ...impures, ...sets];
+
+  for (const m of orderedMelds) {
+    for (const c of m.cards) usedIds.add(c.id);
+  }
+
+  // Leftover cards that did not form any set
+  const leftovers = cards.filter(c => !usedIds.has(c.id));
+
+  // Sort leftover cards neatly by suit and rank
+  leftovers.sort((a, b) => {
+    const aj = isCardJoker(a, wildJoker);
+    const bj = isCardJoker(b, wildJoker);
+    if (aj && !bj) return 1;
+    if (!aj && bj) return -1;
+    if (a.suit !== b.suit) return a.suit.localeCompare(b.suit);
+    return (RANK_ORDER[a.rank] || 0) - (RANK_ORDER[b.rank] || 0);
+  });
+
+  const finalGroups = [[], [], [], [], []];
+
+  if (orderedMelds.length === 0) {
+    // No sets can be formed: distribute neatly across boxes by suit
+    const suitBuckets = { 'S': [], 'H': [], 'D': [], 'C': [], 'PJ': [] };
+    for (const c of cards) {
+      const s = c.isPrintedJoker ? 'PJ' : c.suit;
+      if (!suitBuckets[s]) suitBuckets[s] = [];
+      suitBuckets[s].push(c);
+    }
+    let bIdx = 0;
+    for (const s of ['S', 'H', 'D', 'C', 'PJ']) {
+      if (suitBuckets[s] && suitBuckets[s].length > 0) {
+        finalGroups[bIdx] = suitBuckets[s];
+        bIdx = Math.min(4, bIdx + 1);
+      }
+    }
+    return finalGroups;
+  }
+
+  // Sort cards inside sequences in ascending rank order
+  function sortMeldCards(meld) {
+    if (meld.type === 'set') {
+      return [...meld.cards].sort((a, b) => {
+        const aj = isCardJoker(a, wildJoker);
+        const bj = isCardJoker(b, wildJoker);
+        if (aj && !bj) return 1;
+        if (!aj && bj) return -1;
+        return a.suit.localeCompare(b.suit);
+      });
+    }
+
+    // Sequence sorting (Ace low vs Ace high)
+    const isAce = meld.cards.some(c => c.rank === 'A');
+    const hasKing = meld.cards.some(c => c.rank === 'K');
+    const aceIsHigh = isAce && hasKing;
+
+    return [...meld.cards].sort((a, b) => {
+      const aj = isCardJoker(a, wildJoker);
+      const bj = isCardJoker(b, wildJoker);
+      if (aj && !bj) return 1;
+      if (!aj && bj) return -1;
+      if (aj && bj) return 0;
+      const va = (aceIsHigh && a.rank === 'A') ? 14 : (RANK_ORDER[a.rank] || 0);
+      const vb = (aceIsHigh && b.rank === 'A') ? 14 : (RANK_ORDER[b.rank] || 0);
+      return va - vb;
+    });
+  }
+
+  // Place melds into individual set boxes (Slots 0, 1, 2, 3)
+  for (let i = 0; i < Math.min(4, orderedMelds.length); i++) {
+    finalGroups[i] = sortMeldCards(orderedMelds[i]);
+  }
+
+  // Place all unmatched / leftover cards into Box 5 (Slot 4)
+  finalGroups[4] = leftovers;
+
+  return finalGroups;
 }
