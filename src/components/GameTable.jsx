@@ -37,6 +37,51 @@ import {
   Minimize2,
   Smartphone
 } from 'lucide-react';
+import { hardRefreshApp } from '../utils/reload';
+
+// Animated SVG Circular Turn Timer Component
+function TurnTimerCircle({ timeLeft, totalTime = 30, size = 36, strokeWidth = 3 }) {
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const validTotal = Math.max(1, totalTime || 30);
+  const progress = Math.max(0, Math.min(1, timeLeft / validTotal));
+  const dashoffset = circumference * (1 - progress);
+
+  const isUrgent = timeLeft <= 5;
+  const isWarning = timeLeft <= 10 && !isUrgent;
+
+  const strokeColor = isUrgent ? '#ef4444' : isWarning ? '#f59e0b' : '#10b981';
+
+  return (
+    <div className="relative flex items-center justify-center flex-shrink-0 select-none" style={{ width: size, height: size }}>
+      <svg className="w-full h-full -rotate-90" viewBox={`0 0 ${size} ${size}`}>
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke="rgba(255, 255, 255, 0.15)"
+          strokeWidth={strokeWidth}
+          fill="rgba(0, 0, 0, 0.45)"
+        />
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          stroke={strokeColor}
+          strokeWidth={strokeWidth}
+          strokeDasharray={circumference}
+          strokeDashoffset={dashoffset}
+          strokeLinecap="round"
+          className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+          fill="none"
+        />
+      </svg>
+      <span className={`absolute text-[10px] sm:text-[11px] font-black tracking-tighter ${isUrgent ? 'text-red-400 animate-pulse' : 'text-white'}`}>
+        {timeLeft}s
+      </span>
+    </div>
+  );
+}
 
 export default function GameTable({
   room,
@@ -512,51 +557,64 @@ export default function GameTable({
           )}
         </div>
 
-          {/* Turn Status Badge & Countdown Timer & Lives */}
+          {/* Turn Status: Sleek "YOU" badge with live circular timer ring & lives count */}
           <div className="flex items-center gap-1 sm:gap-2">
             {isMyTurn ? (
-              <>
-                <div className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full font-black text-xs landscape:text-[10px] shadow-md flex items-center gap-1 ${
-                  timeLeft <= 5
-                    ? 'bg-rose-600 text-white animate-bounce ring-2 ring-white'
-                    : timeLeft <= 10
-                    ? 'bg-amber-500 text-slate-950 animate-pulse ring-1 ring-white'
-                    : 'bg-emerald-500 text-slate-950'
-                }`}>
-                  <span>⏱️ {timeLeft}s</span>
-                  {timeLeft <= 5 && <span className="hidden sm:inline text-[9px] font-bold">വേഗം!</span>}
-                </div>
-                <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
-                  <span>
-                    {isDrawPhase
-                      ? (is13CardsComplete ? 'സെറ്റ് ആയി! കാർഡ് വലിച്ച് ഷോ ചെയ്യുക' : 'ഒരു കാർഡ് വലിക്കുക (Draw)')
-                      : (handEval.isValidDeclare ? '🏆 ഷോ (Declare) ചെയ്യുക!' : 'ഒരു കാർഡ് ഒഴിവാക്കുക (Discard)')}
+              <div className="flex items-center gap-2 px-2.5 py-1 rounded-2xl bg-amber-950/60 border border-amber-500/70 shadow-lg ring-1 ring-amber-400/50">
+                {/* Circular Timeout Ring */}
+                <TurnTimerCircle timeLeft={timeLeft} totalTime={turnTimeoutSec} size={38} strokeWidth={3.5} />
+
+                {/* YOU & Lives Counter */}
+                <div className="flex flex-col items-start leading-none pr-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-sm sm:text-base font-black text-amber-300 tracking-wider drop-shadow">
+                      YOU
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded-full bg-slate-900 border border-rose-500/70 text-rose-300 font-black text-[10px] sm:text-[11px] flex items-center gap-0.5 shadow-sm"
+                      title="നിങ്ങളുടെ ബാക്കി ലൈഫുകൾ (Remaining Lives)"
+                    >
+                      ❤️ {me?.lives !== undefined ? me.lives : 5}
+                    </span>
+                  </div>
+                  <span className="text-[9px] text-amber-200/80 font-bold mt-0.5">
+                    {isDrawPhase ? 'Draw 1 card' : (handEval.isValidDeclare ? '🏆 Show!' : 'Discard 1 card')}
                   </span>
                 </div>
-                <div className="px-2 py-0.5 rounded-full bg-slate-900 border border-rose-500/50 text-rose-300 font-black text-xs landscape:text-[10px] flex items-center gap-1 shadow-sm" title="ബാക്കി ലൈഫ് (Lives Remaining)">
-                  <span>❤️ {me?.lives !== undefined ? me.lives : 5}</span>
-                </div>
-              </>
+              </div>
             ) : (
-              <>
-                <div className="px-2 py-0.5 sm:px-2 sm:py-1 rounded-full bg-slate-800 border border-amber-500/50 text-amber-300 font-black text-xs landscape:text-[10px] flex items-center gap-1 animate-pulse">
-                  <span>⏱️ {timeLeft}s</span>
-                </div>
-                <div className="text-xs landscape:text-[10px] text-slate-300 font-medium flex items-center gap-1.5">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-                  <span className="truncate max-w-[130px] font-bold text-amber-200">
-                    {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
+              <div className="flex items-center gap-2 px-2 py-1 rounded-2xl bg-slate-900/80 border border-slate-700/60 shadow-md">
+                {/* Active Opponent Circular Timeout Ring */}
+                <TurnTimerCircle timeLeft={timeLeft} totalTime={turnTimeoutSec} size={32} strokeWidth={3} />
+
+                <div className="flex flex-col items-start leading-none pr-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs sm:text-sm font-bold text-slate-200 truncate max-w-[110px]">
+                      {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
+                    </span>
+                    <span
+                      className="px-1.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-rose-300 font-bold text-[9px] sm:text-[10px] flex items-center gap-0.5"
+                      title="My Remaining Lives"
+                    >
+                      ❤️ {me?.lives !== undefined ? me.lives : 5}
+                    </span>
+                  </div>
+                  <span className="text-[9px] text-slate-400 font-medium mt-0.5">
+                    Thinking...
                   </span>
                 </div>
-                <div className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-rose-300 font-bold text-[10px] flex items-center gap-1" title="My Lives">
-                  <span>❤️ {me?.lives !== undefined ? me.lives : 5}</span>
-                </div>
-              </>
+              </div>
             )}
           </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5">
+          <button
+            onClick={hardRefreshApp}
+            className="p-1 sm:p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 text-xs landscape:text-[10px] font-bold cursor-pointer active:scale-95 shadow-sm"
+            title="Hard Refresh / Update App (പുതിയ അപ്‌ഡേറ്റ് എടുക്കുക)"
+          >
+            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+          </button>
           <button
             onClick={toggleFullscreen}
             className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-amber-300 border border-amber-500/40 text-xs landscape:text-[10px] font-bold cursor-pointer active:scale-95 shadow-sm"
@@ -932,8 +990,8 @@ export default function GameTable({
           </div>
         )}
 
-        {/* 5 SLOTS CARD AREA (Elevated position, generous vertical space, highly comfortable touch layout) */}
-        <div className="grid grid-cols-3 sm:grid-cols-5 landscape:grid-cols-5 gap-1 sm:gap-2 my-1 sm:my-1.5 landscape:my-1 overflow-visible pt-1 pb-1">
+        {/* 5 SLOTS CARD AREA (Elevated position, generous vertical clearance for pop-up cards) */}
+        <div className="grid grid-cols-3 sm:grid-cols-5 landscape:grid-cols-5 gap-1 sm:gap-2 my-1 sm:my-1.5 landscape:my-1 overflow-visible pt-4 sm:pt-6 pb-1">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -1007,8 +1065,8 @@ export default function GameTable({
                   )}
                 </div>
 
-                {/* Overlapping Cards Container in this slot - Spaced so rank and suit are 100% visible on every card! */}
-                <div className="flex items-center -space-x-5 sm:-space-x-7 landscape:-space-x-5.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-5 sm:pr-7 overflow-x-auto overflow-y-visible min-h-[88px] sm:min-h-[118px] landscape:min-h-[84px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* Overlapping Cards Container in this slot - Generous top clearance so selected cards pop completely above set box without clipping! */}
+                <div className="flex items-center -space-x-5 sm:-space-x-7 landscape:-space-x-5.5 pt-7 sm:pt-9 -mt-6 sm:-mt-8 pb-1 px-1 pr-5 sm:pr-7 overflow-x-auto overflow-y-visible min-h-[96px] sm:min-h-[126px] landscape:min-h-[92px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
@@ -1041,7 +1099,9 @@ export default function GameTable({
                             </button>
                           )}
                           <div
-                            className="flex-shrink-0 cursor-grab active:cursor-grabbing relative"
+                            className={`flex-shrink-0 cursor-grab active:cursor-grabbing relative transition-all duration-200 ease-out ${
+                              isSelected ? 'z-50 -translate-y-5 sm:-translate-y-7' : 'z-10 hover:-translate-y-1'
+                            }`}
                             draggable={true}
                             onDragStart={(e) => handleDragStart(e, card.id, groupIdx)}
                             onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}

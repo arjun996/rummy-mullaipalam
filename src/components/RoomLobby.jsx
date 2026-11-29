@@ -12,8 +12,10 @@ import {
   Settings,
   Edit2,
   Wifi,
-  Sparkles
+  Sparkles,
+  RotateCcw
 } from 'lucide-react';
+import { hardRefreshApp } from '../utils/reload';
 
 export default function RoomLobby({
   room,
@@ -111,6 +113,14 @@ export default function RoomLobby({
           >
             <QrCode className="w-4 h-4" />
             <span className="hidden sm:inline">Wi-Fi Join</span>
+          </button>
+          <button
+            onClick={hardRefreshApp}
+            className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-600 text-xs font-medium active:scale-95 transition-all"
+            title="Hard Refresh / Update App (പുതിയ അപ്‌ഡേറ്റ് എടുക്കുക)"
+          >
+            <RotateCcw className="w-4 h-4 text-emerald-400" />
+            <span className="hidden sm:inline">Refresh</span>
           </button>
         </div>
       </div>

@@ -6,6 +6,7 @@ import ScoreBoard from './components/ScoreBoard';
 import OfflineGame from './components/OfflineGame';
 import RotatePrompt from './components/RotatePrompt';
 import { toggleSound, isSoundEnabled } from './utils/audio';
+import { hardRefreshApp } from './utils/reload';
 import {
   Sparkles,
   Wifi,
@@ -18,7 +19,8 @@ import {
   EyeOff,
   User,
   Gamepad2,
-  AlertCircle
+  AlertCircle,
+  RotateCcw
 } from 'lucide-react';
 
 // Connect to current origin Socket.io server
@@ -287,6 +289,17 @@ export default function App() {
             <p className="text-xs text-slate-300 mt-1 font-medium">
               13 Cards Rummy • Online, Hotspot & Offline Solo Play
             </p>
+            <div className="mt-2 flex items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={hardRefreshApp}
+                className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold shadow-md cursor-pointer active:scale-95 transition-all"
+                title="സൈറ്റ് പുതിയ വേർഷനിലേക്ക് അപ്‌ഡേറ്റ് ചെയ്യുക (Clear Cache & Refresh)"
+              >
+                <RotateCcw className="w-3 h-3 text-emerald-400" />
+                <span>അപ്‌ഡേറ്റ് എടുക്കുക / Hard Refresh</span>
+              </button>
+            </div>
           </div>
 
           {/* Player Name Profile Box */}
