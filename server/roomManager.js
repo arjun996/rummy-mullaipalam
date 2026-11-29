@@ -429,7 +429,14 @@ function endRound(room, winnerId, reason) {
   }
 
   // Check pool elimination
-  const survivingPlayers = room.players.filter(p => p.score < room.settings.maxPoints);
+  const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+  for (const p of room.players) {
+    if (p.score >= maxScore) {
+      p.status = 'eliminated';
+    }
+  }
+
+  const survivingPlayers = room.players.filter(p => p.status !== 'eliminated' && p.score < maxScore);
   if (survivingPlayers.length <= 1) {
     room.state = 'match_ended';
     room.winner = survivingPlayers[0] || winner;

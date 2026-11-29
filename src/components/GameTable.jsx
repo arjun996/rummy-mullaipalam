@@ -1070,6 +1070,29 @@ export default function GameTable({
         </div>
       )}
 
+      {/* ELIMINATED BANNER IF PLAYER REACHED MAX SCORE */}
+      {me?.status === 'eliminated' && room?.state === 'playing' && (
+        <div className="absolute inset-x-0 bottom-24 z-40 px-4 flex justify-center pointer-events-none">
+          <div className="bg-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md animate-bounce">
+            <div>
+              <div className="font-black text-sm flex items-center gap-1.5 text-rose-300">
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+                <span>നിങ്ങൾ എലിമിനേറ്റ് ആയി! (Eliminated - Out)</span>
+              </div>
+              <p className="text-[11px] text-rose-200/80 mt-0.5">
+                സ്കോർ മാക്സിമം ({room?.settings?.maxPoints || 80} pts) എത്തിയതിനാൽ അടുത്ത റൗണ്ടുകളിൽ പങ്കെടുക്കാൻ സാധിക്കില്ല.
+              </p>
+            </div>
+            <button
+              onClick={onLeaveRoom}
+              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg active:scale-95 transition-all flex-shrink-0 cursor-pointer"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* MID-GAME ADD PLAYER MODAL (User requirement: Add new player mid-game with custom or max score) */}
       {showAddPlayerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md animate-fadeIn">
@@ -1246,12 +1269,21 @@ export default function GameTable({
               </button>
 
               {room.state !== 'match_ended' && me?.isHost && (
-                <button
-                  onClick={onNextRound}
-                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg"
-                >
-                  Next Round (അടുത്ത റൗണ്ട്)
-                </button>
+                me?.status === 'eliminated' ? (
+                  <button
+                    onClick={onLeaveRoom}
+                    className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold"
+                  >
+                    പുറത്തുപോകുക (Exit)
+                  </button>
+                ) : (
+                  <button
+                    onClick={onNextRound}
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg"
+                  >
+                    Next Round (അടുത്ത റൗണ്ട്)
+                  </button>
+                )
               )}
 
               {room.state === 'match_ended' && (

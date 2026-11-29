@@ -333,6 +333,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         next.state = 'round_ended';
         next.winner = winner;
 
+        const surviving = next.players.filter(p => p.status !== 'eliminated' && p.score < maxScore);
+        if (surviving.length <= 1) {
+          next.state = 'match_ended';
+          next.winner = surviving[0] || winner;
+        }
+
         next.roundHistory.push({
           round: next.roundNumber,
           winnerId: winner?.id,
@@ -420,6 +426,20 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       next.state = 'round_ended';
       next.winner = winner;
 
+      const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+      for (const p of next.players) {
+        if (p.score >= maxScore) {
+          p.status = 'eliminated';
+        }
+      }
+
+      // Check if match ended
+      const surviving = next.players.filter(p => p.status !== 'eliminated' && p.score < maxScore);
+      if (surviving.length <= 1) {
+        next.state = 'match_ended';
+        next.winner = surviving[0] || winner;
+      }
+
       next.roundHistory.push({
         round: next.roundNumber,
         winnerId: next.declaredBy,
@@ -469,6 +489,13 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         if (winner) winner.roundPoints = 0;
         next.state = 'round_ended';
         next.winner = winner;
+
+        const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+        const surviving = next.players.filter(p => p.status !== 'eliminated' && p.score < maxScore);
+        if (surviving.length <= 1) {
+          next.state = 'match_ended';
+          next.winner = surviving[0] || winner;
+        }
 
         next.roundHistory.push({
           round: next.roundNumber,
