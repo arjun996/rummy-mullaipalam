@@ -320,11 +320,32 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       player.roundPoints = dropPts;
       player.score += dropPts;
 
-      // Advance turn
+      const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+      if (next.settings?.maxPoints > 0 && player.score >= maxScore) {
+        player.status = 'eliminated';
+      }
+
+      // Check remaining active players
       const activePlayers = next.players.filter(p => p.status === 'active');
       if (activePlayers.length <= 1) {
+        const winner = activePlayers[0];
+        if (winner) winner.roundPoints = 0;
         next.state = 'round_ended';
-        next.winner = activePlayers[0];
+        next.winner = winner;
+
+        next.roundHistory.push({
+          round: next.roundNumber,
+          winnerId: winner?.id,
+          winnerName: winner ? winner.name : 'Unknown',
+          reason: 'All other players dropped',
+          scores: next.players.map(p => ({
+            playerId: p.id,
+            name: p.name,
+            roundPoints: p.roundPoints,
+            totalScore: p.score,
+            status: p.status,
+          }))
+        });
       } else {
         next.currentTurnPlayerId = activePlayers[0].id;
         next.turnPhase = 'draw';
@@ -428,6 +449,10 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         player.isBot = true;
         player.name = player.name + ' (Bot)';
       } else {
+        // User requirement: When quitting/leaving completely, score becomes MAX points
+        const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+        player.score = maxScore;
+        player.roundPoints = maxScore;
         player.status = 'eliminated';
         if (next.currentTurnPlayerId === playerId) {
           const activePlayers = next.players.filter(p => p.status === 'active');
@@ -440,8 +465,24 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
       const activeRemaining = next.players.filter(p => p.status === 'active');
       if (activeRemaining.length <= 1) {
+        const winner = activeRemaining[0];
+        if (winner) winner.roundPoints = 0;
         next.state = 'round_ended';
-        next.winner = activeRemaining[0];
+        next.winner = winner;
+
+        next.roundHistory.push({
+          round: next.roundNumber,
+          winnerId: winner?.id,
+          winnerName: winner ? winner.name : 'Unknown',
+          reason: 'All other players left',
+          scores: next.players.map(p => ({
+            playerId: p.id,
+            name: p.name,
+            roundPoints: p.roundPoints,
+            totalScore: p.score,
+            status: p.status,
+          }))
+        });
       }
 
       return next;
@@ -509,8 +550,9 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       const shoe = createShoe(next.settings.deckCount || 2);
       next.wildJoker = shoe.pop();
 
+      const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
       for (const p of next.players) {
-        if (next.settings.maxPoints > 0 && p.score >= next.settings.maxPoints) {
+        if (p.status === 'eliminated' || (next.settings.maxPoints > 0 && p.score >= maxScore)) {
           p.status = 'eliminated';
         } else {
           p.status = 'active';

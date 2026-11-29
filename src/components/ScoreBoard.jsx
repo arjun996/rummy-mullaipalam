@@ -33,7 +33,8 @@ export default function ScoreBoard({ isOpen, onClose, room, players = [], roundH
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
             {players.map((p, idx) => {
-              const isEliminated = maxPoints > 0 && p.score >= maxPoints;
+              const effectiveMax = (maxPoints && Number(maxPoints) > 0) ? Number(maxPoints) : 80;
+              const isEliminated = p.status === 'eliminated' || (maxPoints > 0 && p.score >= effectiveMax);
               return (
                 <div
                   key={p.id || idx}
@@ -48,14 +49,16 @@ export default function ScoreBoard({ isOpen, onClose, room, players = [], roundH
                   <div className="flex items-center justify-between">
                     <span className="font-bold text-xs truncate max-w-[70px]">{p.name}</span>
                     {isEliminated ? (
-                      <span className="text-[9px] px-1 bg-rose-900/60 text-rose-300 rounded font-bold">OUT</span>
+                      <span className="text-[9px] px-1 bg-rose-900/60 text-rose-300 rounded font-bold">OUT (MAX)</span>
                     ) : (
                       <span className="text-[9px] px-1 bg-emerald-900/60 text-emerald-300 rounded font-bold">IN</span>
                     )}
                   </div>
                   <div className="mt-1 flex items-baseline justify-between">
                     <span className="text-[10px] text-slate-400">Total:</span>
-                    <span className="text-base font-extrabold">{p.score} <span className="text-[10px] font-normal">pts</span></span>
+                    <span className={`text-base font-extrabold ${isEliminated ? 'text-rose-400' : 'text-slate-100'}`}>
+                      {p.score} <span className="text-[10px] font-normal">pts</span>
+                    </span>
                   </div>
                 </div>
               );
@@ -96,15 +99,15 @@ export default function ScoreBoard({ isOpen, onClose, room, players = [], roundH
                         </span>
                       </td>
                       {players.map(p => {
-                        const rec = rh.scores.find(s => s.playerId === p.id);
-                        const pts = rec ? rec.roundPoints : '-';
+                        const rec = rh.scores?.find(s => s.playerId === p.id);
+                        const pts = (rec && rec.roundPoints !== undefined && rec.roundPoints !== null) ? rec.roundPoints : '-';
                         return (
                           <td key={p.id} className="py-2 px-3 text-center font-mono">
                             <span
                               className={`px-1.5 py-0.5 rounded ${
                                 pts === 0
                                   ? 'bg-emerald-900/60 text-emerald-300 font-bold'
-                                  : pts >= 80
+                                  : Number(pts) >= 80
                                   ? 'bg-rose-900/60 text-rose-300 font-bold'
                                   : 'text-slate-300'
                               }`}

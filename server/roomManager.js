@@ -132,8 +132,10 @@ export function startRound(roomCode) {
   if (!room) return { error: 'Room not found' };
 
   // Eligible active players (score < maxPoints if pool match)
+  const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
   const activePlayers = room.players.filter(p => {
-    if (room.settings.maxPoints > 0 && p.score >= room.settings.maxPoints) {
+    if (p.status === 'eliminated') return false;
+    if (room.settings.maxPoints > 0 && p.score >= maxScore) {
       p.status = 'eliminated';
       return false;
     }
@@ -308,6 +310,11 @@ export function playerDropRound({ roomCode, playerId }) {
   player.status = 'dropped';
   player.roundPoints = dropPoints;
   player.score += dropPoints;
+
+  const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+  if (room.settings?.maxPoints > 0 && player.score >= maxScore) {
+    player.status = 'eliminated';
+  }
 
   // Check if only 1 active player remains
   const remainingActive = room.players.filter(p => p.status === 'active');
@@ -489,6 +496,10 @@ export function playerLeaveOption({ roomCode, playerId, option }) {
     player.isBot = true;
     player.name = player.name + ' (Bot)';
   } else {
+    // User requirement: When a player quits/leaves completely, assign MAX points
+    const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+    player.score = maxScore;
+    player.roundPoints = maxScore;
     player.status = 'eliminated';
     if (room.currentTurnPlayerId === playerId && room.state === 'playing') {
       advanceTurn(room);
