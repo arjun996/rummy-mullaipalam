@@ -49,6 +49,47 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [showScoreboard, setShowScoreboard] = useState(false);
 
+  // PWA Install State
+  const [deferredPrompt, setDeferredPrompt] = useState(null);
+  const [isInstallable, setIsInstallable] = useState(false);
+  const [showIosPrompt, setShowIosPrompt] = useState(false);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setDeferredPrompt(e);
+      setIsInstallable(true);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+
+    // If already running in standalone PWA window, don't show prompt
+    if (window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone) {
+      setIsInstallable(false);
+    } else {
+      setIsInstallable(true);
+    }
+
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  const handleInstallPwa = async () => {
+    if (deferredPrompt) {
+      deferredPrompt.prompt();
+      const choice = await deferredPrompt.userChoice;
+      if (choice?.outcome === 'accepted') {
+        setIsInstallable(false);
+      }
+      setDeferredPrompt(null);
+    } else {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      if (isIos) {
+        setShowIosPrompt(true);
+      } else {
+        alert('ആപ്പ് ഇൻസ്റ്റാൾ ചെയ്യാൻ ബ്രൗസർ മെനുവിൽ നിന്ന് "Install App" അല്ലെങ്കിൽ "Add to Home Screen" തിരഞ്ഞെടുക്കുക.');
+      }
+    }
+  };
+
   // Host configuration settings
   const [hostSettings, setHostSettings] = useState({
     jokerMode: 'blind', // 'blind' or 'open'
@@ -240,6 +281,48 @@ export default function App() {
               />
             </div>
           </div>
+
+          {/* PWA App Install Card */}
+          {isInstallable && (
+            <div className="p-3 rounded-2xl bg-gradient-to-r from-amber-950/80 via-slate-900 to-emerald-950/80 border border-amber-500/50 shadow-lg flex items-center justify-between gap-3 animate-fadeIn">
+              <div className="flex items-center gap-2.5">
+                <div className="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center font-bold text-lg flex-shrink-0">
+                  📲
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-black text-amber-300">ആപ്പ് ആയി ഇൻസ്റ്റാൾ ചെയ്യാം (Install App)</div>
+                  <div className="text-[10px] text-slate-300">ഹോം സ്ക്രീനിൽ ആപ്ലിക്കേഷൻ പോലെ വെച്ച് കളിക്കാം</div>
+                </div>
+              </div>
+              <button
+                onClick={handleInstallPwa}
+                className="px-3 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-yellow-400 hover:from-amber-400 hover:to-yellow-300 text-slate-950 font-black text-xs shadow-md active:scale-95 transition-all flex items-center gap-1 cursor-pointer flex-shrink-0"
+              >
+                <span>ഇൻസ്റ്റാൾ</span>
+              </button>
+            </div>
+          )}
+
+          {/* iOS Safari Guide Modal */}
+          {showIosPrompt && (
+            <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fadeIn">
+              <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col gap-3 text-center">
+                <div className="text-2xl">📱</div>
+                <h4 className="text-sm font-black text-white">iPhone / iPad-ൽ ഇൻസ്റ്റാൾ ചെയ്യാൻ:</h4>
+                <div className="text-xs text-slate-300 space-y-2 text-left bg-slate-950 p-3 rounded-xl border border-slate-800">
+                  <p>1. Safari ബ്രൗസറിന്റെ താഴെയുള്ള <b>Share ബട്ടൺ</b> (📤) അമർത്തുക.</p>
+                  <p>2. മെനു സ്ക്രോൾ ചെയ്ത് <b>'Add to Home Screen'</b> തിരഞ്ഞെടുക്കുക.</p>
+                  <p>3. മുകളിൽ വലതുവശത്ത് <b>'Add'</b> അമർത്തുക.</p>
+                </div>
+                <button
+                  onClick={() => setShowIosPrompt(false)}
+                  className="w-full py-2 bg-emerald-600 text-white rounded-xl font-bold text-xs cursor-pointer"
+                >
+                  മനസ്സിലായി (OK)
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Action Cards: Create Room, Join Room, Offline Play */}
           <div className="space-y-3">

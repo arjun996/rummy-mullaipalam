@@ -30,7 +30,10 @@ import {
   EyeOff,
   RotateCcw,
   LogOut,
-  UserPlus
+  UserPlus,
+  Maximize2,
+  Minimize2,
+  Smartphone
 } from 'lucide-react';
 
 export default function GameTable({
@@ -68,6 +71,23 @@ export default function GameTable({
   const [newPlayerScoreMode, setNewPlayerScoreMode] = useState('max');
   const [newPlayerCustomScore, setNewPlayerCustomScore] = useState(0);
   const [newPlayerIsBot, setNewPlayerIsBot] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Toggle true mobile landscape fullscreen
+  const toggleFullscreen = () => {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().then(() => {
+        setIsFullscreen(true);
+        try {
+          screen.orientation?.lock?.('landscape').catch(() => {});
+        } catch {}
+      }).catch(() => {});
+    } else {
+      document.exitFullscreen?.().then(() => {
+        setIsFullscreen(false);
+      }).catch(() => {});
+    }
+  };
 
   // Clear newly drawn card id when entering draw phase
   useEffect(() => {
@@ -461,6 +481,13 @@ export default function GameTable({
 
         <div className="flex items-center gap-1.5">
           <button
+            onClick={toggleFullscreen}
+            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer active:scale-95"
+            title="Fullscreen / Rotate to Landscape"
+          >
+            {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-amber-400" /> : <Maximize2 className="w-3.5 h-3.5 text-slate-300" />}
+          </button>
+          <button
             onClick={onToggleSound}
             className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs"
             title="Toggle Sound"
@@ -785,7 +812,7 @@ export default function GameTable({
         )}
 
         {/* 4 SLOTS CARD AREA (Requested by user: 4 inte oru set 3 inte 3 set card vekkan ulla slotes) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 my-1">
+        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1.5 sm:gap-2 my-1 landscape:my-0.5">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -864,7 +891,7 @@ export default function GameTable({
                 </div>
 
                 {/* Overlapping Cards Container in this slot */}
-                <div className="flex items-center -space-x-8 sm:-space-x-7 pt-3 pb-1 px-1 pr-3 overflow-x-auto overflow-y-visible min-h-[95px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex items-center -space-x-8 sm:-space-x-7 landscape:-space-x-8 pt-2 pb-1 px-1 pr-3 overflow-x-auto overflow-y-visible min-h-[72px] sm:min-h-[95px] landscape:min-h-[72px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
@@ -927,7 +954,7 @@ export default function GameTable({
       </div>
 
       {/* BOTTOM ACTION BAR (Touch-friendly for mobile thumbs) */}
-      <div className="px-3 py-2.5 bg-slate-950/95 border-t border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-2 z-20">
+      <div className="px-3 py-1.5 sm:py-2.5 landscape:py-1 bg-slate-950/95 border-t border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-2 z-20">
         <button
           onClick={handleAutoGroup}
           className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold active:scale-95 transition-all flex items-center gap-1.5"
