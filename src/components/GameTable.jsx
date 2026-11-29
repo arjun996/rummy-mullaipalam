@@ -285,8 +285,9 @@ export default function GameTable({
       newGroups[primarySlotIdx] = [...selectedCards];
     } else {
       // Primary slot had some leftover unselected cards.
-      // Find an empty slot for the selected set
-      let emptySlotIdx = newGroups.findIndex(g => g.length === 0);
+      // Find an empty slot for the selected set, checking from last row upwards: [3, 4, 1, 2]
+      const preferredSlots = [3, 4, 1, 2];
+      let emptySlotIdx = preferredSlots.find(idx => newGroups[idx].length === 0) ?? -1;
       if (emptySlotIdx !== -1) {
         newGroups[emptySlotIdx] = [...selectedCards];
       } else {
@@ -1012,14 +1013,24 @@ export default function GameTable({
                     ? 'bg-blue-950/50 border-blue-400/80 ring-1 ring-blue-500/40 shadow-blue-950/50'
                     : isGroupSet
                     ? 'bg-purple-950/50 border-purple-400/80 ring-1 ring-purple-500/40 shadow-purple-950/50'
+                    : groupIdx === 0
+                    ? 'bg-slate-900/70 border-emerald-500/40 hover:border-emerald-400/70 shadow-emerald-950/30'
                     : 'bg-black/50 border-amber-500/30 hover:border-amber-400/60'
                 } ${selectedCardIds.length > 0 ? 'hover:ring-2 hover:ring-amber-400/60' : ''}`}
               >
                 {/* Slot Header Badge - Single Clean Line */}
                 <div className="pb-0.5 text-[9px] sm:text-[10px] font-bold border-b border-white/10 flex items-center justify-between">
                   <div className="flex items-center gap-1">
-                    <span className="text-slate-300">
-                      {groupIdx === 0 ? 'Set 1 (Main Set)' : groupIdx === 4 ? 'Set 5 (Leftovers)' : `Set ${groupIdx + 1}`} ({group.length})
+                    <span className="text-slate-200 font-bold">
+                      {groupIdx === 0
+                        ? 'ബാക്കി കാർഡുകൾ (Leftovers)'
+                        : groupIdx === 3
+                        ? 'Set 1 (Main Set)'
+                        : groupIdx === 4
+                        ? 'Set 2'
+                        : groupIdx === 1
+                        ? 'Set 3'
+                        : 'Set 4'} ({group.length})
                     </span>
                     {isGroupPure && (
                       <span className="text-emerald-300 bg-emerald-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-emerald-500/40">
@@ -1070,8 +1081,8 @@ export default function GameTable({
                 {/* Overlapping Cards Container in this slot - Ample top clearance so pop-up NEVER clips! */}
                 <div className={`flex items-center ${groupIdx === 0 ? '-space-x-3 sm:-space-x-5' : '-space-x-4 sm:-space-x-6'} pt-6 sm:pt-7 pb-1.5 px-1 pr-4 sm:pr-6 overflow-x-auto min-h-[102px] sm:min-h-[132px] landscape:min-h-[94px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
                   {group.length === 0 ? (
-                    <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
-                      Drag / Tap here to place
+                    <div className="w-full text-center py-4 text-[11px] text-slate-400 italic">
+                      {groupIdx === 0 ? '✨ എല്ലാ കാർഡുകളും സെറ്റ് ആയി ക്രമീകരിച്ചു! (All cards in sets)' : 'Drag / Tap here to place'}
                     </div>
                   ) : (
                     group.map((card, cardIdx) => {

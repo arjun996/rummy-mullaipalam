@@ -614,20 +614,15 @@ export function autoGroupCards(cards, wildJoker) {
   const finalGroups = [[], [], [], [], []];
 
   if (orderedMelds.length === 0) {
-    // No sets can be formed: distribute neatly across boxes by suit
-    const suitBuckets = { 'S': [], 'H': [], 'D': [], 'C': [], 'PJ': [] };
-    for (const c of cards) {
-      const s = c.isPrintedJoker ? 'PJ' : c.suit;
-      if (!suitBuckets[s]) suitBuckets[s] = [];
-      suitBuckets[s].push(c);
-    }
-    let bIdx = 0;
-    for (const s of ['S', 'H', 'D', 'C', 'PJ']) {
-      if (suitBuckets[s] && suitBuckets[s].length > 0) {
-        finalGroups[bIdx] = suitBuckets[s];
-        bIdx = Math.min(4, bIdx + 1);
-      }
-    }
+    // No sets can be formed: put all cards in the big single box (Box 0) sorted by suit & rank
+    finalGroups[0] = [...cards].sort((a, b) => {
+      const aj = isCardJoker(a, wildJoker);
+      const bj = isCardJoker(b, wildJoker);
+      if (aj && !bj) return 1;
+      if (!aj && bj) return -1;
+      if (a.suit !== b.suit) return a.suit.localeCompare(b.suit);
+      return (RANK_ORDER[a.rank] || 0) - (RANK_ORDER[b.rank] || 0);
+    });
     return finalGroups;
   }
 
@@ -660,13 +655,19 @@ export function autoGroupCards(cards, wildJoker) {
     });
   }
 
-  // Place melds into individual set boxes (Slots 0, 1, 2, 3)
-  for (let i = 0; i < Math.min(4, orderedMelds.length); i++) {
-    finalGroups[i] = sortMeldCards(orderedMelds[i]);
-  }
+  // Group 0: Always the big single box with all non-set / leftover cards
+  finalGroups[0] = leftovers;
 
-  // Place all unmatched / leftover cards into Box 5 (Slot 4)
-  finalGroups[4] = leftovers;
+  // The set boxes fill from the last row (Row 3: slots 3 and 4) upwards to Row 2 (slots 1 and 2):
+  // Set 1 (Pure Seq) -> slot 3 (Row 3 Left)
+  // Set 2 (2nd Seq)  -> slot 4 (Row 3 Right)
+  // Set 3            -> slot 1 (Row 2 Left)
+  // Set 4            -> slot 2 (Row 2 Right)
+  const setSlotOrder = [3, 4, 1, 2];
+  for (let i = 0; i < Math.min(4, orderedMelds.length); i++) {
+    const slotIdx = setSlotOrder[i];
+    finalGroups[slotIdx] = sortMeldCards(orderedMelds[i]);
+  }
 
   return finalGroups;
 }
