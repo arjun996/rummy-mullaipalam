@@ -130,6 +130,11 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           next.discardPile = reshuffled.newDiscardPile;
           next.topDiscard = reshuffled.topDiscard;
           drawn = next.deck.pop();
+        } else {
+          // Fallback fresh shoe
+          const extraShoe = createShoe(next.settings?.deckCount || 2);
+          next.deck = extraShoe;
+          drawn = next.deck.pop();
         }
 
         if (drawn) {
@@ -233,6 +238,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           next.deck = reshuffled.newDeck;
           next.discardPile = reshuffled.newDiscardPile;
           next.topDiscard = reshuffled.topDiscard;
+          drawn = next.deck.pop();
+          next.deckCount = next.deck.length;
+        } else {
+          // Fresh shoe fallback so game never gets stuck
+          const extraShoe = createShoe(next.settings?.deckCount || 2);
+          next.deck = extraShoe;
           drawn = next.deck.pop();
           next.deckCount = next.deck.length;
         }

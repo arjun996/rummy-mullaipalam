@@ -209,16 +209,19 @@ export function playerDrawCard({ roomCode, playerId, source }) {
     if (room.deck.length === 0) {
       // Reshuffle discard pile except top card
       if (room.discardPile.length <= 1) {
-        return { error: 'No cards left in shoe' };
+        // Fallback: create fresh deck if shoe completely exhausted
+        const extraShoe = createShoe(room.settings?.deckCount || 2);
+        room.deck = extraShoe;
+      } else {
+        const top = room.discardPile.pop();
+        room.deck = [...room.discardPile];
+        // Fisher-yates
+        for (let i = room.deck.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]];
+        }
+        room.discardPile = [top];
       }
-      const top = room.discardPile.pop();
-      room.deck = [...room.discardPile];
-      // Fisher-yates
-      for (let i = room.deck.length - 1; i > 0; i--) {
-        const j = Math.floor(Math.random() * (i + 1));
-        [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]];
-      }
-      room.discardPile = [top];
     }
     drawnCard = room.deck.pop();
   }
