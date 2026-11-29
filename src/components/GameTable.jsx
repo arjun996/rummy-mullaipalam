@@ -716,7 +716,7 @@ export default function GameTable({
       </div>
 
       {/* CENTER TABLE FELT: Draw Piles, Cut Joker, Discard Pile, Score Counter */}
-      <div className="flex-1 flex flex-col justify-between p-1.5 sm:p-2 relative z-10 overflow-hidden">
+      <div className="flex-1 flex flex-col justify-between p-1.5 sm:p-2 relative z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {/* SHOW REVIEW BANNER (User requirement: rearrange cards to minimize points before approving show) */}
         {room?.state === 'show_review' && (
           <div className="p-3 my-1.5 rounded-2xl bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 border-2 border-amber-400 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fadeIn z-30">
@@ -990,8 +990,8 @@ export default function GameTable({
           </div>
         )}
 
-        {/* 5 SLOTS CARD AREA (Elevated position, generous vertical clearance for pop-up cards) */}
-        <div className="grid grid-cols-3 sm:grid-cols-5 landscape:grid-cols-5 gap-1 sm:gap-2 my-1 sm:my-1.5 landscape:my-1 overflow-visible pt-4 sm:pt-6 pb-1">
+        {/* 5 SET BOXES (3-Row Layout: 1 box on top row full-width, 2 boxes in row 2, 2 boxes in row 3) */}
+        <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 my-1 sm:my-1.5 overflow-visible pt-4 sm:pt-6 pb-2">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -1006,6 +1006,8 @@ export default function GameTable({
                 onDragEnter={handleDragOverSlot}
                 onDrop={(e) => handleDropOnSlot(e, groupIdx)}
                 className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md overflow-visible relative ${
+                  groupIdx === 0 ? 'col-span-2' : 'col-span-1'
+                } ${
                   isGroupPure
                     ? 'bg-emerald-950/50 border-emerald-400/80 ring-1 ring-emerald-500/40 shadow-emerald-950/50'
                     : isGroupImpure
@@ -1018,7 +1020,9 @@ export default function GameTable({
                 {/* Slot Header Badge - Single Clean Line */}
                 <div className="pb-0.5 text-[9px] sm:text-[10px] font-bold border-b border-white/10 flex items-center justify-between">
                   <div className="flex items-center gap-1">
-                    <span className="text-slate-300">Set {groupIdx + 1} ({group.length})</span>
+                    <span className="text-slate-300">
+                      {groupIdx === 0 ? 'Set 1 (Main Set)' : groupIdx === 4 ? 'Set 5 (Leftovers)' : `Set ${groupIdx + 1}`} ({group.length})
+                    </span>
                     {isGroupPure && (
                       <span className="text-emerald-300 bg-emerald-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-emerald-500/40">
                         Pure Seq
@@ -1065,8 +1069,8 @@ export default function GameTable({
                   )}
                 </div>
 
-                {/* Overlapping Cards Container in this slot - Generous top clearance so selected cards pop completely above set box without clipping! */}
-                <div className="flex items-center -space-x-5 sm:-space-x-7 landscape:-space-x-5.5 pt-7 sm:pt-9 -mt-6 sm:-mt-8 pb-1 px-1 pr-5 sm:pr-7 overflow-x-auto overflow-y-visible min-h-[96px] sm:min-h-[126px] landscape:min-h-[92px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* Overlapping Cards Container in this slot - Generous space in 3-row layout! */}
+                <div className={`flex items-center ${groupIdx === 0 ? '-space-x-3 sm:-space-x-5' : '-space-x-4 sm:-space-x-6'} pt-7 sm:pt-9 -mt-6 sm:-mt-8 pb-1 px-1 pr-4 sm:pr-6 overflow-x-auto overflow-y-visible min-h-[96px] sm:min-h-[126px] landscape:min-h-[92px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
