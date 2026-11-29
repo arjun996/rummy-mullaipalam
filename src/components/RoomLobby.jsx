@@ -160,6 +160,18 @@ export default function RoomLobby({
               {room?.settings?.deckCount || 2} Decks ({(room?.settings?.deckCount || 2) * 53} cards)
             </div>
           </div>
+          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+            <div className="text-slate-400 text-[10px]">Turn Timer (സമയം)</div>
+            <div className="font-bold text-amber-300 mt-0.5 flex items-center gap-1">
+              <span>⏱️ {room?.settings?.turnTimeout || 30}s</span>
+            </div>
+          </div>
+          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+            <div className="text-slate-400 text-[10px]">Lives (ലൈഫുകൾ)</div>
+            <div className="font-bold text-rose-300 mt-0.5 flex items-center gap-1">
+              <span>❤️ {room?.settings?.maxLives || 5} Lives</span>
+            </div>
+          </div>
         </div>
         {room?.settings?.jokerMode === 'blind' && (
           <div className="mt-2 text-[11px] text-indigo-300 bg-indigo-950/40 border border-indigo-800/40 p-2 rounded-xl">

@@ -99,6 +99,8 @@ export default function App() {
     maxPoints: 101, // 101, 201, or 0 (Single match)
     maxPlayers: 4,
     deckCount: 2, // 2 decks (default), 3 decks, etc.
+    turnTimeout: 30, // 30 seconds default
+    maxLives: 5, // 5 lives default
   });
 
   // Save player name to local storage
@@ -139,6 +141,23 @@ export default function App() {
       setTimeout(() => setErrorMessage(''), 3500);
     });
 
+    socket.on('turn_timeout', (data) => {
+      if (data.playerId === playerId) {
+        if (data.action === 'dropped') {
+          setErrorMessage('നിങ്ങളുടെ 5 ലൈഫും തീർന്നു! നിങ്ങൾ ഡ്രോപ്പ് ആയി! (All lives lost - dropped)');
+        } else {
+          setErrorMessage(`സമയം കഴിഞ്ഞു! 1 ലൈഫ് കുറഞ്ഞു. ബാക്കി: ${data.livesLeft} ലൈഫ്`);
+        }
+      } else {
+        if (data.action === 'dropped') {
+          setErrorMessage(`${data.playerName} ലൈഫ് തീർന്ന് ഡ്രോപ്പ് ആയി!`);
+        } else {
+          setErrorMessage(`${data.playerName} സമയം കഴിഞ്ഞു (ബാക്കി: ${data.livesLeft} ലൈഫ്)`);
+        }
+      }
+      setTimeout(() => setErrorMessage(''), 4000);
+    });
+
     socket.on('room_closed', () => {
       alert('The room has been closed by the host. All room data has been cleared.');
       setRoom(null);
@@ -149,6 +168,7 @@ export default function App() {
       socket.off('connect');
       socket.off('room_update');
       socket.off('action_error');
+      socket.off('turn_timeout');
       socket.off('room_closed');
     };
   }, [playerId]);
@@ -655,6 +675,52 @@ export default function App() {
                   >
                     1 Deck (53 cards)
                   </button>
+                </div>
+              </div>
+
+              {/* 6. Turn Timer (ടേൺ സമയം) & Lives (ലൈഫുകൾ) */}
+              <div className="grid grid-cols-2 gap-2 p-2.5 rounded-xl bg-slate-950/70 border border-slate-800">
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-300 text-[11px]">
+                      ⏱️ Turn Time (സമയം)
+                    </label>
+                    <span className="text-[10px] text-amber-400 font-bold">
+                      {hostSettings.turnTimeout}s
+                    </span>
+                  </div>
+                  <select
+                    value={hostSettings.turnTimeout}
+                    onChange={(e) => setHostSettings({ ...hostSettings, turnTimeout: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-amber-400"
+                  >
+                    <option value={15}>15s (Fast)</option>
+                    <option value={20}>20s</option>
+                    <option value={30}>30s (Default)</option>
+                    <option value={45}>45s</option>
+                    <option value={60}>60s (Slow)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="font-bold text-slate-300 text-[11px]">
+                      ❤️ Lives (ലൈഫുകൾ)
+                    </label>
+                    <span className="text-[10px] text-rose-400 font-bold">
+                      {hostSettings.maxLives} Lives
+                    </span>
+                  </div>
+                  <select
+                    value={hostSettings.maxLives}
+                    onChange={(e) => setHostSettings({ ...hostSettings, maxLives: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-900 border border-slate-700 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-rose-400"
+                  >
+                    <option value={3}>3 Lives</option>
+                    <option value={5}>5 Lives (Default)</option>
+                    <option value={7}>7 Lives</option>
+                    <option value={10}>10 Lives</option>
+                  </select>
                 </div>
               </div>
             </div>

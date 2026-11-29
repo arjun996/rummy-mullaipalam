@@ -17,6 +17,8 @@ export function createRoom({ hostId, hostName, settings }) {
       maxPoints: Number(settings?.maxPoints ?? 101), // 101, 201, or 0 (single deal)
       maxPlayers: Number(settings?.maxPlayers ?? 4),
       deckCount: Number(settings?.deckCount ?? 2), // 1, 2, 3 or 4 decks
+      turnTimeout: Number(settings?.turnTimeout ?? 30), // Turn timer in seconds (default 30s)
+      maxLives: Number(settings?.maxLives ?? 5), // Max lives / missed turns (default 5 lives)
     },
     players: [
       {
@@ -33,6 +35,7 @@ export function createRoom({ hostId, hostName, settings }) {
         hasUnlockedJoker: false,
         turnsPlayedThisRound: 0,
         isBot: false,
+        lives: Number(settings?.maxLives ?? 5),
       }
     ],
     roundNumber: 0,
@@ -99,6 +102,7 @@ export function joinRoom({ roomCode, playerId, playerName, isBot = false }) {
     hasUnlockedJoker: false,
     turnsPlayedThisRound: 0,
     isBot,
+    lives: Number(room.settings.maxLives ?? 5),
   };
 
   room.players.push(newPlayer);
@@ -163,6 +167,7 @@ export function startRound(roomCode) {
       player.status = 'active';
       player.roundPoints = 0;
       player.turnsPlayedThisRound = 0;
+      player.lives = Number(room.settings.maxLives ?? 5);
       // Deal 13 cards to each active player
       player.hand = shoe.splice(0, 13);
       player.groups = autoGroupCards(player.hand, room.wildJoker);
@@ -185,6 +190,7 @@ export function startRound(roomCode) {
   const starterIndex = (room.roundNumber - 1) % activeList.length;
   room.currentTurnPlayerId = activeList[starterIndex].id;
   room.turnPhase = 'draw';
+  room.turnStartTime = Date.now();
 
   return { room };
 }
@@ -242,6 +248,7 @@ export function playerDrawCard({ roomCode, playerId, source }) {
   }
 
   room.turnPhase = 'discard';
+  room.turnStartTime = Date.now();
 
   return { room, player, drawnCard };
 }
@@ -400,6 +407,144 @@ function advanceTurn(room) {
   const nextIndex = (currentIndex + 1) % activePlayers.length;
   room.currentTurnPlayerId = activePlayers[nextIndex].id;
   room.turnPhase = 'draw';
+  room.turnStartTime = Date.now();
+}
+
+export function handlePlayerTurnTimeout(roomCode) {
+  const room = getRoom(roomCode);
+  if (!room || room.state !== 'playing') return null;
+
+  const player = room.players.find(p => p.id === room.currentTurnPlayerId);
+  if (!player || player.status !== 'active') return null;
+
+  // Deduct 1 life
+  player.lives = Math.max(0, (player.lives ?? (room.settings?.maxLives || 5)) - 1);
+  const livesLeft = player.lives;
+
+  if (livesLeft <= 0) {
+    // 0 lives left: Auto-Drop the player!
+    const dropPoints = player.turnsPlayedThisRound === 0
+      ? room.settings.firstDrop
+      : room.settings.middleDrop;
+
+    player.status = 'dropped';
+    player.roundPoints = dropPoints;
+    player.score += dropPoints;
+
+    const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+    if (room.settings?.maxPoints > 0 && player.score >= maxScore) {
+      player.status = 'eliminated';
+    }
+
+    // Check if only 1 active player remains
+    const remainingActive = room.players.filter(p => p.status === 'active');
+    if (remainingActive.length === 1) {
+      const roundWinner = remainingActive[0];
+      roundWinner.roundPoints = 0;
+      endRound(room, roundWinner.id, 'All other players dropped/timed out');
+      return {
+        room,
+        player,
+        action: 'dropped',
+        livesLeft: 0,
+        roundEnded: true,
+        winner: roundWinner
+      };
+    }
+
+    advanceTurn(room);
+    return {
+      room,
+      player,
+      action: 'dropped',
+      livesLeft: 0,
+      dropPoints
+    };
+  } else {
+    // Lives left > 0: Auto-play this turn!
+    // 1. If still in draw phase, auto-draw a card from the closed deck
+    let drawnCard = null;
+    if (room.turnPhase === 'draw') {
+      if (room.deck.length === 0) {
+        if (room.discardPile.length <= 1) {
+          const extraShoe = createShoe(room.settings?.deckCount || 2);
+          room.deck = extraShoe;
+        } else {
+          const top = room.discardPile.pop();
+          room.deck = [...room.discardPile];
+          for (let i = room.deck.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]];
+          }
+          room.discardPile = [top];
+        }
+      }
+      drawnCard = room.deck.pop();
+      player.hand.push(drawnCard);
+
+      // Add to player groups
+      let placed = false;
+      for (let i = 0; i < player.groups.length; i++) {
+        if (player.groups[i].length < 4) {
+          player.groups[i].push(drawnCard);
+          placed = true;
+          break;
+        }
+      }
+      if (!placed) {
+        player.groups[player.groups.length - 1].push(drawnCard);
+      }
+      room.turnPhase = 'discard';
+    }
+
+    // 2. Discard a card (when hand has 14 cards)
+    let discardedCard = null;
+    if (player.hand.length === 14) {
+      let discardTarget = drawnCard;
+      if (!discardTarget || discardTarget.rank === room.wildJoker?.rank || discardTarget.isPrintedJoker) {
+        let maxVal = -1;
+        for (const c of player.hand) {
+          if (c.rank !== room.wildJoker?.rank && !c.isPrintedJoker) {
+            const val = c.rank === 'A' || c.rank === 'K' || c.rank === 'Q' || c.rank === 'J' ? 10 : parseInt(c.rank) || 5;
+            if (val > maxVal) {
+              maxVal = val;
+              discardTarget = c;
+            }
+          }
+        }
+      }
+      if (!discardTarget) discardTarget = player.hand[0];
+
+      const cIdx = player.hand.findIndex(c => c.id === discardTarget.id);
+      if (cIdx !== -1) {
+        [discardedCard] = player.hand.splice(cIdx, 1);
+        for (const group of player.groups) {
+          const gIdx = group.findIndex(c => c.id === discardTarget.id);
+          if (gIdx !== -1) {
+            group.splice(gIdx, 1);
+            break;
+          }
+        }
+      }
+      room.discardPile.push(discardedCard);
+      player.turnsPlayedThisRound += 1;
+
+      if (room.settings.jokerMode === 'blind' && !player.hasUnlockedJoker && player.hand.length === 13) {
+        if (hasAnyPureSequence(player.hand, room.wildJoker)) {
+          player.hasUnlockedJoker = true;
+        }
+      }
+    }
+
+    advanceTurn(room);
+    return {
+      room,
+      player,
+      action: 'auto_discard',
+      livesLeft,
+      discardedCard
+    };
+  }
 }
 
 function endRound(room, winnerId, reason) {
@@ -547,6 +692,7 @@ export function addMidGamePlayer({ roomCode, name, isBot = false, initialScore =
     hasUnlockedJoker: room.settings.jokerMode === 'open',
     turnsPlayedThisRound: 0,
     isBot: Boolean(isBot),
+    lives: Number(room.settings.maxLives ?? 5),
   };
 
   room.players.push(newPlayer);

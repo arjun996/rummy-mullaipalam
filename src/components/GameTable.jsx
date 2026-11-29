@@ -12,6 +12,8 @@ import {
   playJokerUnlockSound,
   playWinSound,
   playDropSound,
+  playTimerTickSound,
+  playTimeoutAlertSound,
   vibrateMobile
 } from '../utils/audio';
 import confetti from 'canvas-confetti';
@@ -88,6 +90,39 @@ export default function GameTable({
       }).catch(() => {});
     }
   };
+
+  // Turn Timer Countdown (Default 30s, customizable per room)
+  const turnTimeoutSec = Number(room?.turnTimeoutSeconds || room?.settings?.turnTimeout || 30);
+  const [timeLeft, setTimeLeft] = useState(turnTimeoutSec);
+
+  useEffect(() => {
+    if (room?.state !== 'playing') {
+      setTimeLeft(turnTimeoutSec);
+      return;
+    }
+
+    const calcRemaining = () => {
+      const now = Date.now();
+      const startTime = room?.turnStartTime || now;
+      const elapsed = Math.floor((now - startTime) / 1000);
+      return Math.max(0, turnTimeoutSec - elapsed);
+    };
+
+    setTimeLeft(calcRemaining());
+
+    const interval = setInterval(() => {
+      setTimeLeft(prev => {
+        const next = Math.max(0, prev - 1);
+        if (isMyTurn && next <= 5 && next > 0) {
+          playTimerTickSound();
+          vibrateMobile(30);
+        }
+        return next;
+      });
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, [room?.turnStartTime, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn]);
 
   // Clear newly drawn card id when entering draw phase
   useEffect(() => {
@@ -477,24 +512,47 @@ export default function GameTable({
           )}
         </div>
 
-          {/* Turn Status Badge */}
-          <div className="flex items-center">
+          {/* Turn Status Badge & Countdown Timer & Lives */}
+          <div className="flex items-center gap-1 sm:gap-2">
             {isMyTurn ? (
-              <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
-                <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
-                <span>
-                  {isDrawPhase
-                    ? (is13CardsComplete ? 'സെറ്റ് ആയി! 1 കാർഡ് വലിച്ച് ഷോ ചെയ്യുക (Draw 1 card & Show)' : 'നിങ്ങളുടെ ഊഴം: ഒരു കാർഡ് വലിക്കുക (Draw 1 Card)')
-                    : (handEval.isValidDeclare ? '🏆 സെറ്റ് കംപ്ലീറ്റ്! ഷോ (Declare) ബട്ടൺ അമർത്തുക!' : 'ഒരു കാർഡ് ഒഴിവാക്കുക (Select & Discard 1 Card)')}
-                </span>
-              </div>
+              <>
+                <div className={`px-2 py-0.5 sm:px-2.5 sm:py-1 rounded-full font-black text-xs landscape:text-[10px] shadow-md flex items-center gap-1 ${
+                  timeLeft <= 5
+                    ? 'bg-rose-600 text-white animate-bounce ring-2 ring-white'
+                    : timeLeft <= 10
+                    ? 'bg-amber-500 text-slate-950 animate-pulse ring-1 ring-white'
+                    : 'bg-emerald-500 text-slate-950'
+                }`}>
+                  <span>⏱️ {timeLeft}s</span>
+                  {timeLeft <= 5 && <span className="hidden sm:inline text-[9px] font-bold">വേഗം!</span>}
+                </div>
+                <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
+                  <span>
+                    {isDrawPhase
+                      ? (is13CardsComplete ? 'സെറ്റ് ആയി! കാർഡ് വലിച്ച് ഷോ ചെയ്യുക' : 'ഒരു കാർഡ് വലിക്കുക (Draw)')
+                      : (handEval.isValidDeclare ? '🏆 ഷോ (Declare) ചെയ്യുക!' : 'ഒരു കാർഡ് ഒഴിവാക്കുക (Discard)')}
+                  </span>
+                </div>
+                <div className="px-2 py-0.5 rounded-full bg-slate-900 border border-rose-500/50 text-rose-300 font-black text-xs landscape:text-[10px] flex items-center gap-1 shadow-sm" title="ബാക്കി ലൈഫ് (Lives Remaining)">
+                  <span>❤️ {me?.lives !== undefined ? me.lives : 5}</span>
+                </div>
+              </>
             ) : (
-              <div className="text-xs landscape:text-[10px] text-slate-400 font-medium flex items-center gap-1">
-                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-                <span className="truncate max-w-[130px]">
-                  {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
-                </span>
-              </div>
+              <>
+                <div className="px-2 py-0.5 sm:px-2 sm:py-1 rounded-full bg-slate-800 border border-amber-500/50 text-amber-300 font-black text-xs landscape:text-[10px] flex items-center gap-1 animate-pulse">
+                  <span>⏱️ {timeLeft}s</span>
+                </div>
+                <div className="text-xs landscape:text-[10px] text-slate-300 font-medium flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                  <span className="truncate max-w-[130px] font-bold text-amber-200">
+                    {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
+                  </span>
+                </div>
+                <div className="px-2 py-0.5 rounded-full bg-slate-900 border border-slate-700 text-rose-300 font-bold text-[10px] flex items-center gap-1" title="My Lives">
+                  <span>❤️ {me?.lives !== undefined ? me.lives : 5}</span>
+                </div>
+              </>
             )}
           </div>
 
@@ -581,9 +639,17 @@ export default function GameTable({
                     ) : opp.status === 'dropped' ? (
                       <span className="text-amber-400 font-bold">DROPPED</span>
                     ) : (
-                      <span>🎴 {opp.cardCount || 13}</span>
+                      <>
+                        <span>🎴 {opp.cardCount || 13}</span>
+                        <span className="text-rose-400 font-bold">❤️{opp.lives !== undefined ? opp.lives : 5}</span>
+                      </>
                     )}
                     <span>• {opp.score}p</span>
+                    {isOppTurn && (
+                      <span className="text-amber-300 font-black ml-0.5 bg-amber-950/80 px-1 py-0.2 rounded border border-amber-500/40 animate-pulse">
+                        ⏱️{timeLeft}s
+                      </span>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1006,14 +1072,19 @@ export default function GameTable({
 
       {/* BOTTOM ACTION BAR (Elevated with comfortable padding) */}
       <div className="px-3 sm:px-4 py-2 sm:py-3 landscape:py-1.5 landscape:h-11 bg-slate-950/95 border-t border-emerald-900/80 backdrop-blur-md flex items-center justify-between gap-2 z-20 shadow-2xl">
-        <button
-          onClick={handleAutoGroup}
-          className="px-2.5 sm:px-3 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
-          title="Auto Sort Hand"
-        >
-          <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-          <span>Auto Sort</span>
-        </button>
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            onClick={handleAutoGroup}
+            className="px-2.5 sm:px-3 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
+            title="Auto Sort Hand"
+          >
+            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+            <span>Auto Sort</span>
+          </button>
+          <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-bold text-rose-300" title="Remaining Lives">
+            <span>❤️ {me?.lives !== undefined ? me.lives : 5} / {room?.settings?.maxLives || 5}</span>
+          </div>
+        </div>
 
         {/* Drop Button (active during draw phase) */}
         {isDrawPhase && (

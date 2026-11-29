@@ -19,7 +19,8 @@ import {
   updatePlayerGroups,
   playerApproveShow,
   playerLeaveOption,
-  addMidGamePlayer
+  addMidGamePlayer,
+  handlePlayerTurnTimeout
 } from './roomManager.js';
 import { getLocalIpAddress, generateQrDataUrl } from './networkHelper.js';
 import { autoGroupCards, calculateHandScore } from './rummyEngine.js';
@@ -75,6 +76,8 @@ function getSanitizedRoomForPlayer(room, playerId) {
     roundNumber: room.roundNumber,
     currentTurnPlayerId: room.currentTurnPlayerId,
     turnPhase: room.turnPhase,
+    turnStartTime: room.turnStartTime || Date.now(),
+    turnTimeoutSeconds: Number(room.settings?.turnTimeout ?? 30),
     discardPile: room.discardPile,
     topDiscard: room.discardPile.length > 0 ? room.discardPile[room.discardPile.length - 1] : null,
     deckCount: room.deck.length,
@@ -96,9 +99,10 @@ function getSanitizedRoomForPlayer(room, playerId) {
         cardCount: p.hand.length,
         hasUnlockedJoker: p.hasUnlockedJoker,
         isBot: p.isBot,
+        lives: p.lives !== undefined ? p.lives : Number(room.settings?.maxLives ?? 5),
         // Hand and groups are only revealed to self, or to all once round ends
         hand: (isMe || isRoundOver) ? p.hand : [],
-        groups: (isMe || isRoundOver) ? p.groups : [[], [], [], []]
+        groups: (isMe || isRoundOver) ? p.groups : [[], [], [], [], []]
       };
     })
   };
@@ -113,6 +117,65 @@ function broadcastRoom(room) {
       io.to(player.socketId).emit('room_update', sanitized);
     }
   }
+}
+
+// Active room turn timers
+const roomTimers = new Map();
+
+function clearTurnTimer(roomCode) {
+  if (roomCode && roomTimers.has(roomCode)) {
+    clearTimeout(roomTimers.get(roomCode));
+    roomTimers.delete(roomCode);
+  }
+}
+
+function startTurnTimer(room) {
+  if (!room || room.state !== 'playing') {
+    if (room?.code) clearTurnTimer(room.code);
+    return;
+  }
+
+  clearTurnTimer(room.code);
+
+  const activePlayer = room.players.find(p => p.id === room.currentTurnPlayerId);
+  if (!activePlayer || activePlayer.status !== 'active') return;
+
+  if (activePlayer.isBot) {
+    triggerBotTurnIfNeeded(room);
+    return;
+  }
+
+  const timeoutSec = Math.max(10, Number(room.settings?.turnTimeout ?? 30));
+  const timeoutMs = timeoutSec * 1000;
+
+  const timer = setTimeout(() => {
+    if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id) return;
+
+    console.log(`[Turn Timeout] Room ${room.code} - Player ${activePlayer.name} timed out!`);
+    const result = handlePlayerTurnTimeout(room.code);
+    if (!result) return;
+
+    io.to(room.code).emit('turn_timeout', {
+      playerId: activePlayer.id,
+      playerName: activePlayer.name,
+      livesLeft: result.livesLeft,
+      action: result.action,
+      discardedCard: result.discardedCard,
+      dropPoints: result.dropPoints,
+      roundEnded: Boolean(result.roundEnded),
+      winner: result.winner
+    });
+
+    broadcastRoom(room);
+
+    if (room.state === 'playing') {
+      startTurnTimer(room);
+    } else {
+      clearTurnTimer(room.code);
+    }
+  }, timeoutMs);
+
+  roomTimers.set(room.code, timer);
 }
 
 // Bot turn logic
@@ -150,6 +213,11 @@ function triggerBotTurnIfNeeded(room) {
         const finishCard = activePlayer.hand[activePlayer.hand.length - 1];
         playerDeclareHand({ roomCode: room.code, playerId: activePlayer.id, discardCardId: finishCard?.id });
         broadcastRoom(room);
+        if (room.state === 'playing') {
+          startTurnTimer(room);
+        } else {
+          clearTurnTimer(room.code);
+        }
       } else {
         // Discard highest point non-joker card
         let discardTarget = activePlayer.hand[0];
@@ -167,7 +235,7 @@ function triggerBotTurnIfNeeded(room) {
         broadcastRoom(room);
 
         // Check next turn
-        triggerBotTurnIfNeeded(room);
+        startTurnTimer(room);
       }
     }, 1500);
   }, 1000);
@@ -236,7 +304,7 @@ io.on('connection', (socket) => {
     const res = startRound(roomCode);
     if (!res.error) {
       broadcastRoom(res.room);
-      triggerBotTurnIfNeeded(res.room);
+      startTurnTimer(res.room);
     }
   });
 
@@ -244,6 +312,7 @@ io.on('connection', (socket) => {
     const res = playerDrawCard({ roomCode, playerId, source });
     if (!res.error) {
       broadcastRoom(res.room);
+      startTurnTimer(res.room);
     } else {
       socket.emit('action_error', res.error);
     }
@@ -256,7 +325,7 @@ io.on('connection', (socket) => {
         socket.emit('joker_unlocked_alert', { wildJoker: res.room.wildJoker });
       }
       broadcastRoom(res.room);
-      triggerBotTurnIfNeeded(res.room);
+      startTurnTimer(res.room);
     } else {
       socket.emit('action_error', res.error);
     }
@@ -266,7 +335,11 @@ io.on('connection', (socket) => {
     const res = playerDropRound({ roomCode, playerId });
     if (!res.error) {
       broadcastRoom(res.room);
-      triggerBotTurnIfNeeded(res.room);
+      if (res.room.state === 'playing') {
+        startTurnTimer(res.room);
+      } else {
+        clearTurnTimer(roomCode);
+      }
     } else {
       socket.emit('action_error', res.error);
     }
@@ -277,7 +350,9 @@ io.on('connection', (socket) => {
     if (!res.error) {
       broadcastRoom(res.room);
       if (!res.roundEnded && res.room.state === 'playing') {
-        triggerBotTurnIfNeeded(res.room);
+        startTurnTimer(res.room);
+      } else {
+        clearTurnTimer(roomCode);
       }
     } else {
       socket.emit('action_error', res.error);
@@ -288,6 +363,7 @@ io.on('connection', (socket) => {
     const res = playerApproveShow({ roomCode, playerId });
     if (!res.error) {
       broadcastRoom(res.room);
+      clearTurnTimer(roomCode);
     } else {
       socket.emit('action_error', res.error);
     }
@@ -298,7 +374,9 @@ io.on('connection', (socket) => {
     if (!res.error) {
       broadcastRoom(res.room);
       if (res.room.state === 'playing') {
-        triggerBotTurnIfNeeded(res.room);
+        startTurnTimer(res.room);
+      } else {
+        clearTurnTimer(roomCode);
       }
     }
   });
@@ -325,11 +403,12 @@ io.on('connection', (socket) => {
     const res = startRound(roomCode);
     if (!res.error) {
       broadcastRoom(res.room);
-      triggerBotTurnIfNeeded(res.room);
+      startTurnTimer(res.room);
     }
   });
 
   socket.on('close_room', ({ roomCode }) => {
+    clearTurnTimer(roomCode);
     const room = getRoom(roomCode);
     if (room) {
       io.to(roomCode).emit('room_closed', { message: 'Room has been closed by host' });
