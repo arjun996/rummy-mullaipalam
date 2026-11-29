@@ -1048,21 +1048,6 @@ export default function GameTable({
           </button>
         )}
 
-        {/* Discard Card Button */}
-        {isDiscardPhase && (
-          <button
-            onClick={handleDiscard}
-            disabled={selectedCardIds.length !== 1}
-            className={`flex-1 py-1 sm:py-2.5 landscape:py-1 px-2.5 sm:px-3 rounded-xl font-bold text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center justify-center gap-1 sm:gap-1.5 shadow-md ${
-              selectedCardIds.length === 1
-                ? 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 cursor-pointer ring-2 ring-amber-300'
-                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-            }`}
-          >
-            <span>{selectedCardIds.length === 1 ? 'Discard (ഒഴിവാക്കുക)' : 'Select 1 card to discard'}</span>
-          </button>
-        )}
-
         {/* Declare / Show Button */}
         <button
           onClick={() => {
