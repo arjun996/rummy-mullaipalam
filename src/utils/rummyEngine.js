@@ -332,17 +332,17 @@ export function autoGroupCards(cards, wildJoker) {
     suitMap[key].push(c);
   }
 
-  const groups = [[], [], [], []];
+  const groups = [[], [], [], [], []];
   let currentGroupIdx = 0;
   for (const key of Object.keys(suitMap)) {
     const list = suitMap[key];
     for (const card of list) {
-      if (groups[currentGroupIdx].length >= 4 && currentGroupIdx < 3) {
+      if (groups[currentGroupIdx].length >= 4 && currentGroupIdx < 4) {
         currentGroupIdx++;
       }
       groups[currentGroupIdx].push(card);
     }
-    if (currentGroupIdx < 3) currentGroupIdx++;
+    if (currentGroupIdx < 4) currentGroupIdx++;
   }
 
   return groups;

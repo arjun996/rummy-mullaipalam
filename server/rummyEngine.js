@@ -387,19 +387,19 @@ export function autoGroupCards(cards, wildJoker) {
   }
 
   const suitKeys = Object.keys(suitMap);
-  const groups = [g1, g2, g3, g4];
+  const groups = [[], [], [], [], []];
 
   let currentGroupIdx = 0;
   for (const key of suitKeys) {
     const list = suitMap[key];
     for (const card of list) {
       // Find a group with room
-      if (groups[currentGroupIdx].length >= 4 && currentGroupIdx < 3) {
+      if (groups[currentGroupIdx].length >= 4 && currentGroupIdx < 4) {
         currentGroupIdx++;
       }
       groups[currentGroupIdx].push(card);
     }
-    if (currentGroupIdx < 3) currentGroupIdx++;
+    if (currentGroupIdx < 4) currentGroupIdx++;
   }
 
   return groups;

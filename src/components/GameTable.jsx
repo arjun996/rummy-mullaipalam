@@ -97,8 +97,10 @@ export default function GameTable({
     }
   }, [isDrawPhase]);
 
-  // Fallback 4 groups if not initialized
-  const playerGroups = me?.groups && me.groups.length === 4 ? me.groups : [[], [], [], []];
+  // Fallback 5 groups if not initialized
+  const playerGroups = me?.groups && me.groups.length >= 4 
+    ? (me.groups.length === 4 ? [...me.groups, []] : me.groups) 
+    : [[], [], [], [], []];
 
   // Client-side real time hand score
   const handEval = calculateHandScore(playerGroups, room?.wildJoker);
@@ -625,24 +627,33 @@ export default function GameTable({
         )}
         {/* Table Center Row: Decks & Joker & Drawn Card (Luxury Felt Plate) */}
         <div className="inline-flex items-center justify-center gap-2.5 sm:gap-6 my-auto py-1 px-3 sm:px-6 mx-auto rounded-2xl bg-black/40 border border-amber-500/20 shadow-2xl backdrop-blur-sm">
-          {/* Closed Deck (Draw) */}
+          {/* Closed Deck (Draw) - Full size matching standard cards */}
           <div className="flex flex-col items-center">
             <div
               onClick={() => handleDraw('deck')}
               className={`
-                relative w-11 h-15 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-blue-900 to-indigo-950 border-2 border-blue-400/50 shadow-xl flex flex-col items-center justify-center select-none cursor-pointer transition-all active:scale-95
-                ${isDrawPhase ? 'ring-4 ring-amber-400/80 animate-pulse' : 'hover:border-blue-400'}
+                relative w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl bg-gradient-to-br from-blue-900 via-indigo-950 to-slate-900 border-2 border-blue-400 shadow-2xl flex flex-col items-center justify-between p-1 select-none cursor-pointer transition-all active:scale-95
+                ${isDrawPhase ? 'ring-4 ring-amber-400 animate-pulse shadow-amber-500/50' : 'hover:border-blue-300'}
               `}
+              title="Draw Deck: ഇവിടെ തൊട്ടാൽ കാർഡ് എടുക്കാം"
             >
-              <div className="w-7 h-9 rounded border border-blue-400/30 bg-blue-950/60 flex items-center justify-center">
-                <span className="text-xs sm:text-base">🎴</span>
+              <div className="w-full flex justify-between items-center px-1">
+                <span className="text-[9px] sm:text-[10px] font-black text-amber-300">DRAW</span>
+                <span className="text-xs sm:text-sm">🎴</span>
               </div>
-              <span className="text-[9px] sm:text-[10px] font-extrabold text-blue-200 mt-0.5">
-                {room?.deckCount ?? 50}
+              <div className="w-9 h-13 sm:w-12 sm:h-17 landscape:w-8 landscape:h-12 rounded-lg border border-blue-400/40 bg-blue-950/70 flex flex-col items-center justify-center shadow-inner">
+                <span className="text-sm sm:text-xl landscape:text-xs">🃏</span>
+                <span className="text-[10px] sm:text-xs font-black text-blue-200 mt-0.5">
+                  {room?.deckCount ?? 50}
+                </span>
+              </div>
+              <span className="text-[8px] sm:text-[9px] font-black text-amber-400/90 uppercase tracking-widest">
+                {isDrawPhase ? 'TAP TO DRAW' : 'CARDS'}
               </span>
             </div>
-            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-1 sm:mt-1.5 uppercase tracking-tight">
-              Draw Deck
+            <span className="text-[9px] sm:text-[11px] font-black text-amber-300 mt-1 sm:mt-1.5 uppercase tracking-wide flex items-center gap-1">
+              <span>കാർഡ് വലിക്കുക</span>
+              {isDrawPhase && <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>}
             </span>
           </div>
 
@@ -686,7 +697,7 @@ export default function GameTable({
                   disabled={!isDrawPhase && !isDiscardPhase}
                 />
               ) : (
-                <div className="w-11 h-15 sm:w-16 sm:h-24 rounded-xl border-2 border-dashed border-emerald-600/40 bg-emerald-950/30 flex items-center justify-center text-[9px] sm:text-[10px] text-emerald-400/60 font-semibold uppercase text-center p-1">
+                <div className="w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl border-2 border-dashed border-emerald-600/40 bg-emerald-950/30 flex items-center justify-center text-[9px] sm:text-[10px] text-emerald-400/60 font-semibold uppercase text-center p-1">
                   {isDiscardPhase ? 'Drop here' : 'Empty'}
                 </div>
               )}
@@ -727,15 +738,15 @@ export default function GameTable({
                   handleDeclare(cid);
                 }
               }}
-              className={`w-11 h-15 sm:w-16 sm:h-24 rounded-xl border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition-all ${
+              className={`w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition-all ${
                 handEval.isValidDeclare
                   ? 'border-amber-400 bg-gradient-to-b from-amber-500/30 to-amber-900/40 ring-4 ring-amber-400 animate-pulse text-amber-200'
                   : 'border-dashed border-slate-600/50 bg-slate-900/40 hover:border-amber-400/60 text-slate-400'
               }`}
               title="Finish Slot: സെലക്ട് ചെയ്ത കാർഡ് ഇവിടെ ഇട്ട് ഷോ ചെയ്യാം"
             >
-              <Trophy className={`w-4 h-4 sm:w-6 sm:h-6 ${handEval.isValidDeclare ? 'text-amber-400 animate-bounce' : 'text-slate-500'}`} />
-              <span className="text-[8px] sm:text-[10px] font-black uppercase tracking-tighter mt-1">
+              <Trophy className={`w-5 h-5 sm:w-7 sm:h-7 ${handEval.isValidDeclare ? 'text-amber-400 animate-bounce' : 'text-slate-500'}`} />
+              <span className="text-[9px] sm:text-xs font-black uppercase tracking-tight mt-1">
                 {handEval.isValidDeclare ? 'SHOW!' : 'FINISH'}
               </span>
             </div>
@@ -743,48 +754,6 @@ export default function GameTable({
               Finish Slot
             </span>
           </div>
-
-          {/* Active Discard / Drawn Card Dock (Directly on table felt beside Discard - syncs with any card selected to discard) */}
-          {isDiscardPhase && activeDiscardCard && (
-            <div className="flex items-center gap-2 pl-2 sm:pl-3 ml-1 sm:ml-2 border-l border-emerald-500/40 animate-fadeIn">
-              <div
-                className="relative flex-shrink-0 cursor-grab active:cursor-grabbing"
-                draggable={true}
-                onDragStart={(e) => handleDragStart(e, activeDiscardCard.id, -1)}
-              >
-                <CardView
-                  card={activeDiscardCard}
-                  isSelected={true}
-                  onClick={() => handleCardClick(activeDiscardCard)}
-                  isJoker={isCardJoker(activeDiscardCard, room?.wildJoker)}
-                  isNewlyDrawn={activeDiscardCard.id === drawnCardObj?.id}
-                  size="md"
-                />
-              </div>
-              <div className="flex flex-col text-left gap-1">
-                <span className={`px-1.5 py-0.5 rounded text-slate-950 text-[8px] sm:text-[9px] font-black uppercase text-center ${
-                  selectedCardObj ? 'bg-amber-400' : 'bg-emerald-400'
-                }`}>
-                  {selectedCardObj ? 'Selected' : 'Drawn Card'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    playDiscardSound();
-                    vibrateMobile(40);
-                    onDiscardCard(activeDiscardCard.id);
-                    setSelectedCardIds([]);
-                    setNewlyDrawnCardId(null);
-                  }}
-                  className="px-2.5 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 hover:from-amber-300 hover:to-yellow-300 text-slate-950 font-black text-[10px] sm:text-xs shadow-lg active:scale-95 flex items-center gap-1 cursor-pointer ring-1 ring-white"
-                  title="ഈ കാർഡ് ഒഴിവാക്കുക"
-                >
-                  <span>ഒഴിവാക്കുക</span>
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
         </div>
 
         {/* Real-time Hand Score & Declarable Status Banner */}
@@ -897,8 +866,8 @@ export default function GameTable({
           </div>
         )}
 
-        {/* 4 SLOTS CARD AREA (Requested by user: 4 inte oru set 3 inte 3 set card vekkan ulla slotes) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1 sm:gap-2 my-0.5 sm:my-1 landscape:my-0 overflow-visible pt-2">
+        {/* 5 SLOTS CARD AREA (Elevated position, generous vertical space, highly comfortable touch layout) */}
+        <div className="grid grid-cols-3 sm:grid-cols-5 landscape:grid-cols-5 gap-1 sm:gap-2 my-1 sm:my-1.5 landscape:my-1 overflow-visible pt-1 pb-1">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -1035,8 +1004,8 @@ export default function GameTable({
         </div>
       </div>
 
-      {/* BOTTOM ACTION BAR (Touch-friendly for mobile thumbs) */}
-      <div className="px-2 sm:px-3 py-1 sm:py-2.5 landscape:py-0.5 landscape:h-9 bg-slate-950/95 border-t border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-1.5 sm:gap-2 z-20">
+      {/* BOTTOM ACTION BAR (Elevated with comfortable padding) */}
+      <div className="px-3 sm:px-4 py-2 sm:py-3 landscape:py-1.5 landscape:h-11 bg-slate-950/95 border-t border-emerald-900/80 backdrop-blur-md flex items-center justify-between gap-2 z-20 shadow-2xl">
         <button
           onClick={handleAutoGroup}
           className="px-2.5 sm:px-3 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
