@@ -102,6 +102,7 @@ export default function GameTable({
 
   // Client-side real time hand score
   const handEval = calculateHandScore(playerGroups, room?.wildJoker);
+  const is13CardsComplete = handEval.isValidDeclare && me?.hand?.length === 13;
 
   // Monitor Blind Joker Unlock
   useEffect(() => {
@@ -406,13 +407,13 @@ export default function GameTable({
   };
 
   // Declare
-  const handleDeclare = () => {
-    if (!isDiscardPhase) return;
-    if (!cardIdToDiscard) {
-      alert('Please select one card to Discard & Finish Show! (ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്യുക)');
+  const handleDeclare = (forcedCardId) => {
+    const targetCardId = forcedCardId || cardIdToDiscard;
+    if (!targetCardId) {
+      alert('ഷോ ചെയ്യാൻ കയ്യിൽ നിന്ന് 1 കാർഡ് ഫിനിഷ് സ്ലോട്ടിലേക്ക് സെലക്ട് ചെയ്യുക (Select 1 card to discard & finish)');
       return;
     }
-    onDeclareHand(cardIdToDiscard);
+    onDeclareHand(targetCardId);
     setSelectedCardIds([]);
     setDeclareConfirm(false);
   };
@@ -458,26 +459,26 @@ export default function GameTable({
           )}
         </div>
 
-        {/* Turn Status Badge */}
-        <div className="flex items-center">
-          {isMyTurn ? (
-            <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
-              <span>
-                {isDrawPhase
-                  ? 'നിങ്ങളുടെ ഊഴം: ഒരു കാർഡ് വലിക്കുക (Draw 1 Card)'
-                  : 'ഒരു കാർഡ് ഒഴിവാക്കുക (Select & Discard 1 Card)'}
-              </span>
-            </div>
-          ) : (
-            <div className="text-xs landscape:text-[10px] text-slate-400 font-medium flex items-center gap-1">
-              <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
-              <span className="truncate max-w-[130px]">
-                {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
-              </span>
-            </div>
-          )}
-        </div>
+          {/* Turn Status Badge */}
+          <div className="flex items-center">
+            {isMyTurn ? (
+              <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
+                <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
+                <span>
+                  {isDrawPhase
+                    ? (is13CardsComplete ? 'സെറ്റ് ആയി! 1 കാർഡ് വലിച്ച് ഷോ ചെയ്യുക (Draw 1 card & Show)' : 'നിങ്ങളുടെ ഊഴം: ഒരു കാർഡ് വലിക്കുക (Draw 1 Card)')
+                    : (handEval.isValidDeclare ? '🏆 സെറ്റ് കംപ്ലീറ്റ്! ഷോ (Declare) ബട്ടൺ അമർത്തുക!' : 'ഒരു കാർഡ് ഒഴിവാക്കുക (Select & Discard 1 Card)')}
+                </span>
+              </div>
+            ) : (
+              <div className="text-xs landscape:text-[10px] text-slate-400 font-medium flex items-center gap-1">
+                <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
+                <span className="truncate max-w-[130px]">
+                  {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
+                </span>
+              </div>
+            )}
+          </div>
 
         <div className="flex items-center gap-1 sm:gap-1.5">
           <button
@@ -683,6 +684,50 @@ export default function GameTable({
             </span>
           </div>
 
+          {/* FINISH / DECLARE SLOT (Indian Rummy Standard Finish Slot) */}
+          <div className="flex flex-col items-center">
+            <div
+              onClick={() => {
+                if (cardIdToDiscard) {
+                  handleDeclare(cardIdToDiscard);
+                } else if (drawnCardObj) {
+                  handleDeclare(drawnCardObj.id);
+                } else {
+                  alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
+                }
+              }}
+              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+              onDrop={(e) => {
+                e.preventDefault();
+                let cid = selectedCardIds[selectedCardIds.length - 1];
+                try {
+                  const raw = e.dataTransfer.getData('text/plain');
+                  if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed.cardId) cid = parsed.cardId;
+                  }
+                } catch {}
+                if (cid) {
+                  handleDeclare(cid);
+                }
+              }}
+              className={`w-11 h-15 sm:w-16 sm:h-24 rounded-xl border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition-all ${
+                handEval.isValidDeclare
+                  ? 'border-amber-400 bg-gradient-to-b from-amber-500/30 to-amber-900/40 ring-4 ring-amber-400 animate-pulse text-amber-200'
+                  : 'border-dashed border-slate-600/50 bg-slate-900/40 hover:border-amber-400/60 text-slate-400'
+              }`}
+              title="Finish Slot: സെലക്ട് ചെയ്ത കാർഡ് ഇവിടെ ഇട്ട് ഷോ ചെയ്യാം"
+            >
+              <Trophy className={`w-4 h-4 sm:w-6 sm:h-6 ${handEval.isValidDeclare ? 'text-amber-400 animate-bounce' : 'text-slate-500'}`} />
+              <span className="text-[8px] sm:text-[10px] font-black uppercase tracking-tighter mt-1">
+                {handEval.isValidDeclare ? 'SHOW!' : 'FINISH'}
+              </span>
+            </div>
+            <span className="text-[8px] sm:text-[10px] font-bold text-amber-400/90 mt-1 sm:mt-1.5 uppercase tracking-tight">
+              Finish Slot
+            </span>
+          </div>
+
           {/* Newly Drawn Card Dock (Directly on table felt beside Discard - zero extra vertical space!) */}
           {isDiscardPhase && drawnCardObj && (
             <div className="flex items-center gap-2 pl-2 sm:pl-3 ml-1 sm:ml-2 border-l border-emerald-500/40 animate-fadeIn">
@@ -772,10 +817,21 @@ export default function GameTable({
           </div>
 
           {handEval.isValidDeclare && (
-            <div className="flex items-center gap-1 text-emerald-300 font-black animate-bounce text-[10px] sm:text-[11px]">
-              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-              <span>JAICHU! SHOW!</span>
-            </div>
+            <button
+              onClick={() => {
+                if (cardIdToDiscard) {
+                  handleDeclare(cardIdToDiscard);
+                } else if (drawnCardObj) {
+                  handleDeclare(drawnCardObj.id);
+                } else {
+                  alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
+                }
+              }}
+              className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-[10px] sm:text-xs border-2 border-white cursor-pointer active:scale-95"
+            >
+              <Sparkles className="w-4 h-4 text-slate-950" />
+              <span>🏆 JAICHU! SHOW / DECLARE (റൗണ്ട് വിജയിക്കുക)</span>
+            </button>
           )}
         </div>
 
@@ -982,20 +1038,28 @@ export default function GameTable({
         )}
 
         {/* Declare / Show Button */}
-        {isDiscardPhase && (
-          <button
-            onClick={handleDeclare}
-            disabled={selectedCardIds.length !== 1}
-            className={`py-1 sm:py-2.5 landscape:py-1 px-3 sm:px-4 rounded-xl font-black text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${
-              selectedCardIds.length === 1
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 ring-2 ring-emerald-300 animate-pulse'
-                : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-            }`}
-          >
-            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Declare (ഷോ)</span>
-          </button>
-        )}
+        <button
+          onClick={() => {
+            if (cardIdToDiscard) {
+              handleDeclare(cardIdToDiscard);
+            } else if (drawnCardObj) {
+              handleDeclare(drawnCardObj.id);
+            } else {
+              handleDeclare();
+            }
+          }}
+          className={`py-1 sm:py-2.5 landscape:py-1 px-3 sm:px-4 rounded-xl font-black text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${
+            handEval.isValidDeclare
+              ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-200 text-slate-950 ring-2 ring-white animate-bounce cursor-pointer'
+              : isDiscardPhase && selectedCardIds.length === 1
+              ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 ring-2 ring-emerald-300 animate-pulse cursor-pointer'
+              : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-80'
+          }`}
+          title={handEval.isValidDeclare ? 'റൗണ്ട് വിജയിക്കാൻ ഷോ ചെയ്യുക!' : 'ഡിക്ലയർ ചെയ്യുക'}
+        >
+          <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
+          <span>{handEval.isValidDeclare ? '🏆 Show (ഷോ ചെയ്യുക)' : 'Declare (ഷോ)'}</span>
+        </button>
       </div>
 
       {/* TOAST / MODAL: Blind Joker Unlock Celebratory Banner */}
