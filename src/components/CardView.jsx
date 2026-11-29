@@ -25,7 +25,7 @@ function CourtCardArt({ rank, suit, colorClass }) {
   if (rank === 'K') {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12" fill="none">
+        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
           {/* Royal King Crown & Robe Pattern */}
           <rect x="6" y="8" width="36" height="48" rx="4" fill="#fef3c7" stroke={accentColor} strokeWidth="1.5" />
           <path d="M12 20 L24 12 L36 20 L32 30 L16 30 Z" fill={goldColor} stroke={accentColor} strokeWidth="1" />
@@ -52,7 +52,7 @@ function CourtCardArt({ rank, suit, colorClass }) {
   if (rank === 'Q') {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12" fill="none">
+        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
           {/* Royal Queen Tiara & Robe */}
           <rect x="6" y="8" width="36" height="48" rx="4" fill="#fdf2f8" stroke={accentColor} strokeWidth="1.5" />
           <path d="M14 22 L18 14 L24 18 L30 14 L34 22 Z" fill={goldColor} stroke={accentColor} strokeWidth="1" />
@@ -77,7 +77,7 @@ function CourtCardArt({ rank, suit, colorClass }) {
   if (rank === 'J') {
     return (
       <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12" fill="none">
+        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
           {/* Royal Jack Feather Cap & Armor */}
           <rect x="6" y="8" width="36" height="48" rx="4" fill="#eff6ff" stroke={accentColor} strokeWidth="1.5" />
           {/* Feather Beret */}
@@ -141,16 +141,16 @@ export default function CardView({
   // Responsive sizing classes (Ultra-compact in mobile landscape & all screen sizes)
   const sizeClasses = {
     xs: 'w-9 h-14 text-[10px]',
-    sm: 'w-10 h-15 sm:w-12 sm:h-18 landscape:w-10 landscape:h-15 text-[11px] sm:text-xs',
-    md: 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-11 landscape:h-16 text-xs sm:text-sm',
-    lg: 'w-14 h-21 sm:w-18 sm:h-28 landscape:w-13 landscape:h-19 text-sm sm:text-base',
-  }[size] || 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-11 landscape:h-16 text-xs sm:text-sm';
+    sm: 'w-10 h-15 sm:w-12 sm:h-18 landscape:w-9 landscape:h-14 text-[11px] sm:text-xs',
+    md: 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-10.5 landscape:h-15 text-xs sm:text-sm',
+    lg: 'w-14 h-21 sm:w-18 sm:h-28 landscape:w-12 landscape:h-17 text-sm sm:text-base',
+  }[size] || 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-10.5 landscape:h-15 text-xs sm:text-sm';
 
   return (
     <div
       onClick={!disabled ? onClick : undefined}
       className={`
-        relative flex flex-col justify-between p-1 sm:p-1.5 rounded-xl bg-gradient-to-b from-white via-stone-50 to-neutral-100 select-none
+        relative flex flex-col justify-between p-1 sm:p-1.5 landscape:p-0.5 rounded-xl bg-gradient-to-b from-white via-stone-50 to-neutral-100 select-none
         transition-all duration-150 active:scale-95 cursor-pointer box-border
         ${sizeClasses}
         ${isSelected ? 'card-selected z-30' : 'shadow-md hover:shadow-xl z-10'}
@@ -167,35 +167,35 @@ export default function CardView({
     >
       {/* Top Left Index (Traditional Serif font) */}
       <div className={`flex flex-col items-center leading-none ${colorClass}`}>
-        <span className="font-serif font-black tracking-tighter text-xs sm:text-sm">
+        <span className="font-serif font-black tracking-tighter text-xs sm:text-sm landscape:text-[11px]">
           {isPrinted ? 'JK' : card.rank}
         </span>
-        <span className="text-[10px] sm:text-xs leading-tight font-serif">{suitIcon}</span>
+        <span className="text-[10px] sm:text-xs landscape:text-[9px] leading-tight font-serif">{suitIcon}</span>
       </div>
 
       {/* Center Art - Classic OG Playing Card Style */}
       <div className={`self-center flex flex-col items-center justify-center flex-1 w-full my-auto ${colorClass}`}>
         {isPrinted ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-xl sm:text-2xl drop-shadow">🃏</span>
+            <span className="text-xl sm:text-2xl landscape:text-lg drop-shadow">🃏</span>
             <span className="text-[7px] font-black text-amber-600 uppercase tracking-tighter font-serif">JOKER</span>
           </div>
         ) : isCourt ? (
           <CourtCardArt rank={card.rank} suit={card.suit} colorClass={colorClass} />
         ) : isAce ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-2xl sm:text-3xl font-serif drop-shadow-sm leading-none">{suitIcon}</span>
-            <span className="text-[8px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5">ACE</span>
+            <span className="text-2xl sm:text-3xl landscape:text-xl font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-[8px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5 landscape:hidden">ACE</span>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-xl sm:text-2xl font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-xl sm:text-2xl landscape:text-lg font-serif drop-shadow-sm leading-none">{suitIcon}</span>
           </div>
         )}
       </div>
 
-      {/* Bottom Right Corner Index (Inverted) */}
-      <div className={`flex flex-col items-center leading-none rotate-180 ${colorClass}`}>
+      {/* Bottom Right Corner Index (Inverted - hidden on compact mobile landscape) */}
+      <div className={`flex flex-col items-center leading-none rotate-180 landscape:hidden ${colorClass}`}>
         <span className="font-serif font-black tracking-tighter text-xs sm:text-sm">
           {isPrinted ? 'JK' : card.rank}
         </span>

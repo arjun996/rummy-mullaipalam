@@ -439,12 +439,12 @@ export default function GameTable({
   return (
     <div className="flex-1 flex flex-col h-full felt-table overflow-hidden select-none relative">
       {/* TOP BAR: Room info, Turn, Actions */}
-      <div className="px-3 py-2 bg-slate-950/80 border-b border-emerald-900/60 backdrop-blur-md flex items-center justify-between z-20">
-        <div className="flex items-center gap-2">
-          <span className="font-mono font-bold text-amber-400 text-xs px-2 py-0.5 bg-slate-900 rounded-lg border border-slate-700">
+      <div className="px-3 py-1.5 sm:py-2 landscape:px-2 landscape:py-0.5 landscape:h-8 bg-slate-950/80 border-b border-emerald-900/60 backdrop-blur-md flex items-center justify-between z-20">
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <span className="font-mono font-bold text-amber-400 text-xs landscape:text-[10px] px-2 py-0.5 bg-slate-900 rounded-lg border border-slate-700">
             {room?.code}
           </span>
-          <span className="text-[11px] font-semibold text-slate-300">
+          <span className="text-[11px] landscape:text-[10px] font-semibold text-slate-300">
             Round {room?.roundNumber}
           </span>
           {isBlindMode ? (
@@ -461,7 +461,7 @@ export default function GameTable({
         {/* Turn Status Badge */}
         <div className="flex items-center">
           {isMyTurn ? (
-            <div className="px-3 py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs animate-pulse shadow-md flex items-center gap-1.5">
+            <div className="px-2.5 py-0.5 sm:px-3 sm:py-1 rounded-full bg-amber-500 text-slate-950 font-black text-xs landscape:text-[10px] animate-pulse shadow-md flex items-center gap-1.5">
               <span className="w-2 h-2 rounded-full bg-slate-950 animate-ping"></span>
               <span>
                 {isDrawPhase
@@ -470,7 +470,7 @@ export default function GameTable({
               </span>
             </div>
           ) : (
-            <div className="text-xs text-slate-400 font-medium flex items-center gap-1">
+            <div className="text-xs landscape:text-[10px] text-slate-400 font-medium flex items-center gap-1">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
               <span className="truncate max-w-[130px]">
                 {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
@@ -479,24 +479,24 @@ export default function GameTable({
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 sm:gap-1.5">
           <button
             onClick={toggleFullscreen}
-            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer active:scale-95"
+            className="p-1 sm:p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs cursor-pointer active:scale-95"
             title="Fullscreen / Rotate to Landscape"
           >
             {isFullscreen ? <Minimize2 className="w-3.5 h-3.5 text-amber-400" /> : <Maximize2 className="w-3.5 h-3.5 text-slate-300" />}
           </button>
           <button
             onClick={onToggleSound}
-            className="p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs"
+            className="p-1 sm:p-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 text-xs"
             title="Toggle Sound"
           >
             {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
           </button>
           <button
             onClick={onOpenScoreboard}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-600/50 text-amber-300 text-xs font-semibold"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-amber-950/60 hover:bg-amber-900/60 border border-amber-600/50 text-amber-300 text-xs landscape:text-[10px] font-semibold"
             title="View Scoreboard"
           >
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
@@ -504,7 +504,7 @@ export default function GameTable({
           </button>
           <button
             onClick={() => setShowAddPlayerModal(true)}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-900/80 border border-indigo-600/50 text-indigo-300 text-xs font-semibold active:scale-95 transition-all cursor-pointer"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-indigo-950/70 hover:bg-indigo-900/80 border border-indigo-600/50 text-indigo-300 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all cursor-pointer"
             title="Add Player mid-game (കളിക്കാരനെ ചേർക്കുക)"
           >
             <UserPlus className="w-3.5 h-3.5 text-indigo-400" />
@@ -512,7 +512,7 @@ export default function GameTable({
           </button>
           <button
             onClick={handleExitMatch}
-            className="flex items-center gap-1 px-2 py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-600/50 text-rose-300 text-xs font-semibold active:scale-95 transition-all"
+            className="flex items-center gap-1 px-1.5 sm:px-2 py-0.5 sm:py-1 rounded-lg bg-rose-950/70 hover:bg-rose-900/80 border border-rose-600/50 text-rose-300 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all"
             title="Exit / Close Match (കളി നിർത്തുക)"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -522,7 +522,7 @@ export default function GameTable({
       </div>
 
       {/* OPPONENTS STRIP */}
-      <div className="px-2 py-1.5 bg-black/30 border-b border-emerald-950/80 flex items-center justify-around gap-2 overflow-x-auto z-10">
+      <div className="px-2 py-1 landscape:py-0.5 landscape:h-7 bg-black/30 border-b border-emerald-950/80 flex items-center justify-around gap-1 sm:gap-2 overflow-x-auto no-scrollbar z-10">
         {room?.players
           ?.filter(p => p.id !== playerId)
           .map(opp => {
@@ -532,7 +532,7 @@ export default function GameTable({
             return (
               <div
                 key={opp.id}
-                className={`flex items-center gap-2 px-2.5 py-1 rounded-xl border transition-all ${
+                className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl border transition-all ${
                   isOppTurn
                     ? 'bg-amber-950/40 border-amber-500/70 shadow-sm ring-1 ring-amber-400/50'
                     : isEliminated
@@ -543,25 +543,25 @@ export default function GameTable({
                 }`}
               >
                 <div className="relative">
-                  <div className="w-6 h-6 rounded-lg bg-slate-800 text-slate-200 flex items-center justify-center font-bold text-xs border border-slate-700">
+                  <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-slate-800 text-slate-200 flex items-center justify-center font-bold text-[10px] sm:text-xs border border-slate-700">
                     {opp.isBot ? '🤖' : opp.name.charAt(0).toUpperCase()}
                   </div>
                   {isOppTurn && (
-                    <span className="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-amber-400 animate-ping"></span>
+                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
                   )}
                 </div>
 
                 <div className="flex flex-col leading-tight">
-                  <span className="text-[11px] font-bold text-slate-200 truncate max-w-[80px]">
+                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-200 truncate max-w-[80px]">
                     {opp.name}
                   </span>
-                  <div className="flex items-center gap-1 text-[9px] text-slate-400">
+                  <div className="flex items-center gap-1 text-[8px] sm:text-[9px] text-slate-400">
                     {isEliminated ? (
                       <span className="text-rose-400 font-bold">OUT</span>
                     ) : opp.status === 'dropped' ? (
                       <span className="text-amber-400 font-bold">DROPPED</span>
                     ) : (
-                      <span>🎴 {opp.cardCount || 13} cards</span>
+                      <span>🎴 {opp.cardCount || 13}</span>
                     )}
                     <span>• {opp.score}p</span>
                   </div>
@@ -572,7 +572,7 @@ export default function GameTable({
       </div>
 
       {/* CENTER TABLE FELT: Draw Piles, Cut Joker, Discard Pile, Score Counter */}
-      <div className="flex-1 flex flex-col justify-between p-2 sm:p-3 relative z-10 overflow-y-auto">
+      <div className="flex-1 flex flex-col justify-between p-1.5 sm:p-2 relative z-10 overflow-hidden">
         {/* SHOW REVIEW BANNER (User requirement: rearrange cards to minimize points before approving show) */}
         {room?.state === 'show_review' && (
           <div className="p-3 my-1.5 rounded-2xl bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 border-2 border-amber-400 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fadeIn z-30">
@@ -599,25 +599,25 @@ export default function GameTable({
             </button>
           </div>
         )}
-        {/* Table Center Row: Decks & Joker */}
-        <div className="flex items-center justify-center gap-4 sm:gap-6 my-auto py-2">
+        {/* Table Center Row: Decks & Joker & Drawn Card */}
+        <div className="flex items-center justify-center gap-2.5 sm:gap-6 my-auto py-1">
           {/* Closed Deck (Draw) */}
           <div className="flex flex-col items-center">
             <div
               onClick={() => handleDraw('deck')}
               className={`
-                relative w-14 h-20 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-blue-900 to-indigo-950 border-2 border-blue-400/50 shadow-xl flex flex-col items-center justify-center select-none cursor-pointer transition-all active:scale-95
+                relative w-11 h-15 sm:w-16 sm:h-24 rounded-xl bg-gradient-to-br from-blue-900 to-indigo-950 border-2 border-blue-400/50 shadow-xl flex flex-col items-center justify-center select-none cursor-pointer transition-all active:scale-95
                 ${isDrawPhase ? 'ring-4 ring-amber-400/80 animate-pulse' : 'hover:border-blue-400'}
               `}
             >
-              <div className="w-9 h-14 rounded border border-blue-400/30 bg-blue-950/60 flex items-center justify-center">
-                <span className="text-lg">🎴</span>
+              <div className="w-7 h-9 rounded border border-blue-400/30 bg-blue-950/60 flex items-center justify-center">
+                <span className="text-xs sm:text-base">🎴</span>
               </div>
-              <span className="text-[10px] font-extrabold text-blue-200 mt-1">
+              <span className="text-[9px] sm:text-[10px] font-extrabold text-blue-200 mt-0.5">
                 {room?.deckCount ?? 50}
               </span>
             </div>
-            <span className="text-[10px] font-bold text-slate-300 mt-1 uppercase tracking-tight">
+            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-0.5 uppercase tracking-tight">
               Draw Deck
             </span>
           </div>
@@ -635,8 +635,8 @@ export default function GameTable({
                 <CardView isBlindHidden={true} disabled={true} />
               )}
             </div>
-            <span className="text-[10px] font-black text-amber-300 mt-1 uppercase tracking-tight flex items-center gap-1">
-              <Sparkles className="w-3 h-3 text-amber-400" />
+            <span className="text-[8px] sm:text-[10px] font-black text-amber-300 mt-0.5 uppercase tracking-tight flex items-center gap-1">
+              <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />
               {canSeeJoker ? 'Wild Joker' : 'Hidden Joker'}
             </span>
           </div>
@@ -662,12 +662,12 @@ export default function GameTable({
                   disabled={!isDrawPhase && !isDiscardPhase}
                 />
               ) : (
-                <div className="w-14 h-20 sm:w-16 sm:h-24 rounded-xl border-2 border-dashed border-emerald-600/40 bg-emerald-950/30 flex items-center justify-center text-[10px] text-emerald-400/60 font-semibold uppercase text-center p-1">
-                  {isDiscardPhase ? 'Drop here to Discard' : 'Empty'}
+                <div className="w-11 h-15 sm:w-16 sm:h-24 rounded-xl border-2 border-dashed border-emerald-600/40 bg-emerald-950/30 flex items-center justify-center text-[9px] sm:text-[10px] text-emerald-400/60 font-semibold uppercase text-center p-1">
+                  {isDiscardPhase ? 'Drop here' : 'Empty'}
                 </div>
               )}
             </div>
-            <span className="text-[10px] font-bold text-slate-300 mt-1 uppercase tracking-tight">
+            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-0.5 uppercase tracking-tight">
               {isDrawPhase && room?.topDiscard
                 ? 'Tap to Draw'
                 : isDiscardPhase
@@ -675,14 +675,48 @@ export default function GameTable({
                 : 'Discard Pile'}
             </span>
           </div>
+
+          {/* Newly Drawn Card Dock (Directly on table felt beside Discard - zero extra vertical space!) */}
+          {isDiscardPhase && drawnCardObj && (
+            <div className="flex items-center gap-2 pl-2 sm:pl-3 ml-1 sm:ml-2 border-l border-emerald-500/40 animate-fadeIn">
+              <div
+                className="relative flex-shrink-0 cursor-grab active:cursor-grabbing"
+                draggable={true}
+                onDragStart={(e) => handleDragStart(e, drawnCardObj.id, -1)}
+              >
+                <CardView
+                  card={drawnCardObj}
+                  isSelected={selectedCardIds.includes(drawnCardObj.id)}
+                  onClick={() => handleCardClick(drawnCardObj)}
+                  isJoker={isCardJoker(drawnCardObj, room?.wildJoker)}
+                  isNewlyDrawn={true}
+                  size="md"
+                />
+              </div>
+              <div className="flex flex-col text-left gap-1">
+                <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 text-[8px] sm:text-[9px] font-black uppercase text-center">
+                  Drawn Card
+                </span>
+                <button
+                  type="button"
+                  onClick={handleDiscardDrawnCard}
+                  className="px-2 py-0.5 sm:py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[9px] sm:text-[10px] shadow active:scale-95 flex items-center gap-1 cursor-pointer"
+                  title="Quick Discard Drawn Card"
+                >
+                  <span>ഒഴിവാക്കുക</span>
+                  <ArrowRight className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Real-time Hand Score & Declarable Status Banner */}
-        <div className="my-1 px-3 py-1.5 rounded-2xl bg-black/60 border border-emerald-800/60 backdrop-blur-md flex items-center justify-between text-xs">
-          <div className="flex items-center gap-3">
+        <div className="my-0.5 px-2.5 sm:px-3 py-1 rounded-xl bg-black/60 border border-emerald-800/60 backdrop-blur-md flex items-center justify-between text-xs">
+          <div className="flex items-center gap-2 sm:gap-3">
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 text-[11px]">കയ്യിലെ കാർഡുകൾ:</span>
-              <span className={`text-xs font-black px-2 py-0.5 rounded-lg ${
+              <span className="text-slate-400 text-[10px] sm:text-[11px]">കാർഡുകൾ:</span>
+              <span className={`text-[10px] sm:text-xs font-black px-1.5 sm:px-2 py-0.5 rounded-lg ${
                 me?.hand?.length === 14 ? 'bg-amber-500 text-slate-950 animate-pulse' : 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
               }`}>
                 {me?.hand?.length || 13} / 13 {me?.hand?.length === 14 ? '(1 ഒഴിവാക്കണം)' : ''}
@@ -690,9 +724,9 @@ export default function GameTable({
             </div>
 
             <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[11px]">പോയിന്റ്:</span>
+              <span className="text-slate-400 text-[10px] sm:text-[11px]">പോയിന്റ്:</span>
               <span
-                className={`font-black text-xs sm:text-sm px-2 py-0.5 rounded-lg ${
+                className={`font-black text-xs sm:text-sm px-1.5 sm:px-2 py-0.5 rounded-lg ${
                   handEval.isValidDeclare
                     ? 'bg-emerald-500 text-slate-950 animate-pulse'
                     : handEval.points <= 20
@@ -704,20 +738,36 @@ export default function GameTable({
               </span>
             </div>
 
-            <div className="hidden sm:flex items-center gap-2 text-[11px]">
+            {selectedCardIds.length > 0 && (
+              <div className="flex items-center gap-1 bg-blue-950/70 border border-blue-500/60 px-2 py-0.5 rounded-lg">
+                <span className="text-[10px] sm:text-[11px] font-bold text-blue-300">
+                  {selectedCardIds.length} cards
+                </span>
+                <button
+                  type="button"
+                  onClick={handleClearSelection}
+                  className="text-[10px] text-blue-400 hover:text-white font-bold ml-1 cursor-pointer"
+                  title="Clear selection"
+                >
+                  ✕
+                </button>
+              </div>
+            )}
+
+            <div className="hidden sm:flex items-center gap-2 text-[10px] sm:text-[11px]">
               <span className={`flex items-center gap-1 ${handEval.hasPure ? 'text-emerald-400 font-semibold' : 'text-slate-500'}`}>
-                {handEval.hasPure ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} Pure Seq
+                {handEval.hasPure ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} Pure
               </span>
               <span className={`flex items-center gap-1 ${handEval.hasSecond ? 'text-blue-400 font-semibold' : 'text-slate-500'}`}>
-                {handEval.hasSecond ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} 2nd Seq
+                {handEval.hasSecond ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} 2nd
               </span>
             </div>
           </div>
 
           {handEval.isValidDeclare && (
-            <div className="flex items-center gap-1 text-emerald-300 font-black animate-bounce text-[11px]">
-              <Sparkles className="w-4 h-4 text-amber-400" />
-              <span>JAICHU! SHOW TO WIN!</span>
+            <div className="flex items-center gap-1 text-emerald-300 font-black animate-bounce text-[10px] sm:text-[11px]">
+              <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+              <span>JAICHU! SHOW!</span>
             </div>
           )}
         </div>
@@ -739,80 +789,8 @@ export default function GameTable({
           </div>
         )}
 
-        {/* MULTI-SELECT GROUPING ACTION BAR (User requirement: manually select multiple cards + Group/Set button with validation) */}
-        {selectedCardIds.length > 0 && (
-          <div className="my-1.5 px-3 py-2 rounded-2xl bg-gradient-to-r from-blue-950 via-slate-900 to-indigo-950 border border-blue-400/60 shadow-xl flex items-center justify-between gap-2 animate-fadeIn z-20">
-            <div className="flex items-center gap-2">
-              <span className="w-2.5 h-2.5 rounded-full bg-blue-400 animate-ping"></span>
-              <span className="text-xs font-black text-blue-200">
-                {selectedCardIds.length} കാർഡുകൾ തിരഞ്ഞെടുത്തു
-              </span>
-            </div>
-
-            <div className="flex items-center gap-2">
-              {selectedCardIds.length >= 3 && (
-                <button
-                  onClick={handleMakeSet}
-                  className="px-3.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-black shadow-lg active:scale-95 transition-all flex items-center gap-1.5 ring-2 ring-emerald-300 animate-pulse cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>Make Set / സെറ്റ് ആക്കുക</span>
-                </button>
-              )}
-
-              <button
-                onClick={handleClearSelection}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold active:scale-95 cursor-pointer"
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* DEDICATED NEWLY DRAWN CARD DOCK (User requested section / effect) */}
-        {isDiscardPhase && drawnCardObj && (
-          <div className="my-1.5 p-2 rounded-2xl bg-gradient-to-r from-emerald-950/80 via-teal-950/80 to-slate-950 border-2 border-emerald-500/70 shadow-xl flex items-center justify-between gap-3 animate-fadeIn">
-            <div className="flex items-center gap-2.5">
-              <div
-                className="relative flex-shrink-0 cursor-grab active:cursor-grabbing"
-                draggable={true}
-                onDragStart={(e) => handleDragStart(e, drawnCardObj.id, -1)}
-              >
-                <CardView
-                  card={drawnCardObj}
-                  isSelected={selectedCardIds.includes(drawnCardObj.id)}
-                  onClick={() => handleCardClick(drawnCardObj)}
-                  isJoker={isCardJoker(drawnCardObj, room?.wildJoker)}
-                  isNewlyDrawn={true}
-                  size="md"
-                />
-              </div>
-              <div className="flex flex-col text-left">
-                <div className="flex items-center gap-1.5">
-                  <span className="px-1.5 py-0.2 rounded bg-emerald-500 text-slate-950 text-[10px] font-black uppercase">
-                    Drawn Card
-                  </span>
-                  <span className="text-xs font-bold text-white">ഇപ്പോൾ വലിച്ച കാർഡ്</span>
-                </div>
-                <p className="text-[10px] text-slate-300 mt-0.5">
-                  Drag ചെയ്ത് താഴത്തെ സ്ലോട്ടുകളിൽ വെക്കാം, അല്ലെങ്കിൽ ഇത് തന്നെ ഒഴിവാക്കാം.
-                </p>
-              </div>
-            </div>
-
-            <button
-              onClick={handleDiscardDrawnCard}
-              className="px-3 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs shadow-md active:scale-95 flex items-center gap-1 flex-shrink-0 cursor-pointer"
-            >
-              <span>ഇത് ഒഴിവാക്കുക</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </button>
-          </div>
-        )}
-
         {/* 4 SLOTS CARD AREA (Requested by user: 4 inte oru set 3 inte 3 set card vekkan ulla slotes) */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1.5 sm:gap-2 my-1 landscape:my-0.5">
+        <div className="grid grid-cols-2 sm:grid-cols-4 landscape:grid-cols-4 gap-1 sm:gap-2 my-0.5 sm:my-1 landscape:my-0">
           {playerGroups.map((group, groupIdx) => {
             const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
             const isGroupPure = evalType === 'pure_seq';
@@ -825,7 +803,7 @@ export default function GameTable({
                 onClick={() => handleSlotClick(groupIdx)}
                 onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
                 onDrop={(e) => handleDropOnSlot(e, groupIdx)}
-                className={`p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between ${
+                className={`p-1 sm:p-1.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
                   isGroupPure
                     ? 'bg-emerald-950/40 border-emerald-500/70 shadow-sm'
                     : isGroupImpure
@@ -835,45 +813,40 @@ export default function GameTable({
                     : 'bg-black/30 border-slate-700/50 hover:border-slate-500'
                 } ${selectedCardIds.length > 0 ? 'hover:ring-2 hover:ring-amber-400/50' : ''}`}
               >
-                {/* Slot Header Badge */}
-                <div className="pb-1 text-[10px] font-bold border-b border-white/10">
-                  <div className="flex items-center justify-between">
+                {/* Slot Header Badge - Single Clean Line */}
+                <div className="pb-0.5 text-[9px] sm:text-[10px] font-bold border-b border-white/10 flex items-center justify-between">
+                  <div className="flex items-center gap-1">
                     <span className="text-slate-300">Set {groupIdx + 1} ({group.length})</span>
                     {isGroupPure && (
-                      <span className="text-emerald-400 bg-emerald-900/60 px-1.5 py-0.2 rounded font-black">
-                        Pure Seq
+                      <span className="text-emerald-400 bg-emerald-900/60 px-1 py-0.2 rounded font-black text-[8px]">
+                        Pure
                       </span>
                     )}
                     {isGroupImpure && (
-                      <span className="text-blue-400 bg-blue-900/60 px-1.5 py-0.2 rounded font-black">
-                        2nd Seq
+                      <span className="text-blue-400 bg-blue-900/60 px-1 py-0.2 rounded font-black text-[8px]">
+                        2nd
                       </span>
                     )}
                     {isGroupSet && (
-                      <span className="text-purple-400 bg-purple-900/60 px-1.5 py-0.2 rounded font-black">
+                      <span className="text-purple-400 bg-purple-900/60 px-1 py-0.2 rounded font-black text-[8px]">
                         Set
-                      </span>
-                    )}
-                    {!isGroupPure && !isGroupImpure && !isGroupSet && group.length > 0 && (
-                      <span className="text-amber-400/80 bg-amber-950/60 px-1.5 py-0.2 rounded">
-                        Incomplete
                       </span>
                     )}
                   </div>
 
-                  {/* Slot Placement Controls: First & End */}
+                  {/* Slot Placement Controls: First & End (Single Line!) */}
                   {selectedCardIds.length > 0 && (
-                    <div className="flex items-center gap-1 mt-1 pt-1 border-t border-white/10 text-[9px]">
+                    <div className="flex items-center gap-1 text-[8px]">
                       <button
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
                           handleMoveCard(selectedCardIds[0], groupIdx, 0);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all flex items-center gap-0.5 cursor-pointer"
+                        className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all cursor-pointer"
                         title="തുടക്കത്തിൽ വെയ്ക്കുക (Insert at beginning)"
                       >
-                        <span>⇤ ആദ്യം (First)</span>
+                        ⇤ First
                       </button>
                       <button
                         type="button"
@@ -881,17 +854,17 @@ export default function GameTable({
                           e.stopPropagation();
                           handleMoveCard(selectedCardIds[0], groupIdx, -1);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all flex items-center gap-0.5 cursor-pointer ml-auto"
+                        className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all cursor-pointer"
                         title="അവസാനത്തിൽ വെയ്ക്കുക (Insert at end)"
                       >
-                        <span>ഒടുവിൽ (End) ⇥</span>
+                        End ⇥
                       </button>
                     </div>
                   )}
                 </div>
 
                 {/* Overlapping Cards Container in this slot */}
-                <div className="flex items-center -space-x-8 sm:-space-x-7 landscape:-space-x-8 pt-2 pb-1 px-1 pr-3 overflow-x-auto overflow-y-visible min-h-[72px] sm:min-h-[95px] landscape:min-h-[72px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex items-center -space-x-8 sm:-space-x-7 landscape:-space-x-7.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-2 overflow-x-auto overflow-y-visible min-h-[64px] sm:min-h-[95px] landscape:min-h-[64px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
@@ -954,13 +927,13 @@ export default function GameTable({
       </div>
 
       {/* BOTTOM ACTION BAR (Touch-friendly for mobile thumbs) */}
-      <div className="px-3 py-1.5 sm:py-2.5 landscape:py-1 bg-slate-950/95 border-t border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-2 z-20">
+      <div className="px-2 sm:px-3 py-1 sm:py-2.5 landscape:py-0.5 landscape:h-9 bg-slate-950/95 border-t border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-1.5 sm:gap-2 z-20">
         <button
           onClick={handleAutoGroup}
-          className="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold active:scale-95 transition-all flex items-center gap-1.5"
+          className="px-2.5 sm:px-3 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
           title="Auto Sort Hand"
         >
-          <Layers className="w-4 h-4 text-emerald-400" />
+          <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
           <span>Auto Sort</span>
         </button>
 
@@ -968,9 +941,9 @@ export default function GameTable({
         {isDrawPhase && (
           <button
             onClick={handleDrop}
-            className="px-3.5 py-2.5 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 text-xs font-bold active:scale-95 transition-all flex items-center gap-1.5"
+            className="px-2.5 sm:px-3.5 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 text-xs landscape:text-[10px] font-bold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
           >
-            <ArrowDownToLine className="w-4 h-4" />
+            <ArrowDownToLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>Drop ({me?.turnsPlayedThisRound === 0 ? room?.settings?.firstDrop : room?.settings?.middleDrop}p)</span>
           </button>
         )}
@@ -979,10 +952,10 @@ export default function GameTable({
         {selectedCardIds.length >= 3 && (
           <button
             onClick={handleMakeSet}
-            className="px-3.5 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all flex items-center gap-1.5 ring-2 ring-emerald-300 animate-pulse cursor-pointer"
+            className="px-2.5 sm:px-3.5 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs landscape:text-[10px] shadow-lg active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 ring-2 ring-emerald-300 animate-pulse cursor-pointer"
           >
-            <Sparkles className="w-4 h-4" />
-            <span>Group / സെറ്റ് ({selectedCardIds.length})</span>
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+            <span>Group ({selectedCardIds.length})</span>
           </button>
         )}
 
@@ -991,13 +964,13 @@ export default function GameTable({
           <button
             onClick={handleDiscard}
             disabled={selectedCardIds.length !== 1}
-            className={`flex-1 py-2.5 px-3 rounded-xl font-bold text-xs active:scale-95 transition-all flex items-center justify-center gap-1.5 shadow-md ${
+            className={`flex-1 py-1 sm:py-2.5 landscape:py-1 px-2.5 sm:px-3 rounded-xl font-bold text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center justify-center gap-1 sm:gap-1.5 shadow-md ${
               selectedCardIds.length === 1
                 ? 'bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 cursor-pointer ring-2 ring-amber-300'
                 : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
             }`}
           >
-            <span>{selectedCardIds.length === 1 ? 'Discard Selected (ഒഴിവാക്കുക)' : 'ഒഴിവാക്കാൻ 1 കാർഡ് സെലക്ട് ചെയ്യുക'}</span>
+            <span>{selectedCardIds.length === 1 ? 'Discard (ഒഴിവാക്കുക)' : 'Select 1 card to discard'}</span>
           </button>
         )}
 
@@ -1006,13 +979,13 @@ export default function GameTable({
           <button
             onClick={handleDeclare}
             disabled={selectedCardIds.length !== 1}
-            className={`py-2.5 px-4 rounded-xl font-black text-xs active:scale-95 transition-all flex items-center gap-1.5 shadow-lg ${
+            className={`py-1 sm:py-2.5 landscape:py-1 px-3 sm:px-4 rounded-xl font-black text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${
               selectedCardIds.length === 1
                 ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 ring-2 ring-emerald-300 animate-pulse'
                 : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
             }`}
           >
-            <Trophy className="w-4 h-4" />
+            <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
             <span>Declare (ഷോ)</span>
           </button>
         )}
