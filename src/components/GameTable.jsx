@@ -381,11 +381,17 @@ export default function GameTable({
 
   // Discard Card
   const handleDiscard = () => {
-    if (!isDiscardPhase || !cardIdToDiscard) return;
+    if (!isDiscardPhase) return;
+    const targetId = cardIdToDiscard || drawnCardObj?.id;
+    if (!targetId) {
+      alert('കയ്യിൽ നിന്ന് ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
+      return;
+    }
     playDiscardSound();
     vibrateMobile(40);
-    onDiscardCard(cardIdToDiscard);
+    onDiscardCard(targetId);
     setSelectedCardIds([]);
+    setNewlyDrawnCardId(null);
   };
 
   // Auto Sort
@@ -816,23 +822,43 @@ export default function GameTable({
             </div>
           </div>
 
-          {handEval.isValidDeclare && (
-            <button
-              onClick={() => {
-                if (cardIdToDiscard) {
-                  handleDeclare(cardIdToDiscard);
-                } else if (drawnCardObj) {
-                  handleDeclare(drawnCardObj.id);
-                } else {
-                  alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
-                }
-              }}
-              className="flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-[10px] sm:text-xs border-2 border-white cursor-pointer active:scale-95"
-            >
-              <Sparkles className="w-4 h-4 text-slate-950" />
-              <span>🏆 JAICHU! SHOW / DECLARE (റൗണ്ട് വിജയിക്കുക)</span>
-            </button>
-          )}
+          {/* Quick Discard / Declare Action Buttons inside the main middle banner (Right above player cards for instant reach) */}
+          <div className="flex items-center gap-1 sm:gap-2">
+            {isDiscardPhase && (
+              <button
+                type="button"
+                onClick={handleDiscard}
+                disabled={selectedCardIds.length !== 1}
+                className={`px-3 py-1 sm:py-1.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all flex items-center gap-1 shadow-lg ${
+                  selectedCardIds.length === 1
+                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 text-slate-950 ring-2 ring-white animate-pulse cursor-pointer'
+                    : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
+                }`}
+                title="സെലക്ട് ചെയ്ത കാർഡ് ഒഴിവാക്കുക"
+              >
+                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
+                <span>{selectedCardIds.length === 1 ? 'Discard (ഒഴിവാക്കുക)' : 'കാർഡ് തൊട്ട് ഒഴിവാക്കുക'}</span>
+              </button>
+            )}
+
+            {handEval.isValidDeclare && (
+              <button
+                onClick={() => {
+                  if (cardIdToDiscard) {
+                    handleDeclare(cardIdToDiscard);
+                  } else if (drawnCardObj) {
+                    handleDeclare(drawnCardObj.id);
+                  } else {
+                    alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
+                  }
+                }}
+                className="flex items-center gap-1.5 px-3 py-1 sm:py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-xs sm:text-sm border-2 border-white cursor-pointer active:scale-95"
+              >
+                <Sparkles className="w-4 h-4 text-slate-950" />
+                <span>🏆 JAICHU! SHOW / DECLARE</span>
+              </button>
+            )}
+          </div>
         </div>
 
         {/* VALIDATION TOAST BANNER */}
