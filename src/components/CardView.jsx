@@ -150,8 +150,8 @@ export default function CardView({
     <div
       onClick={!disabled ? onClick : undefined}
       className={`
-        relative flex flex-col justify-between p-1 rounded-xl bg-gradient-to-b from-white via-[#fdfdfc] to-[#f4f2ec] select-none
-        transition-all duration-150 active:scale-95 cursor-pointer box-border hover:-translate-y-1
+        relative flex flex-col justify-between p-0.5 sm:p-1 rounded-xl bg-gradient-to-b from-white via-[#fdfdfc] to-[#f4f2ec] select-none
+        transition-all duration-150 active:scale-95 cursor-pointer box-border hover:-translate-y-1 overflow-hidden
         ${sizeClasses}
         ${isSelected ? 'card-selected z-30 ring-2 ring-sky-400' : 'shadow-[0_2px_5px_rgba(0,0,0,0.3)] hover:shadow-xl z-10'}
         ${isJoker ? 'joker-glow ring-2 ring-amber-400 border-amber-300' : 'border border-slate-300'}
@@ -166,40 +166,40 @@ export default function CardView({
       }}
     >
       {/* Top Left Index - Pinned to corner so rank & suit are ALWAYS 100% visible during horizontal card overlaps */}
-      <div className={`flex flex-col items-start leading-none pl-0.5 pt-0.5 ${colorClass}`}>
-        <span className="font-serif font-black tracking-tight text-xs sm:text-sm landscape:text-xs">
+      <div className={`flex flex-col items-start leading-none pl-0.5 pt-0.2 sm:pt-0.5 ${colorClass}`}>
+        <span className="font-serif font-black tracking-tight text-[11px] sm:text-sm landscape:text-[10px]">
           {isPrinted ? 'JK' : card.rank}
         </span>
-        <span className="text-[11px] sm:text-xs landscape:text-[10px] leading-tight font-serif mt-0.5">{suitIcon}</span>
+        <span className="text-[10px] sm:text-xs landscape:text-[9px] leading-none font-serif mt-0.5">{suitIcon}</span>
       </div>
 
       {/* Center Art - Classic OG Playing Card Style */}
-      <div className={`self-center flex flex-col items-center justify-center flex-1 w-full my-auto ${colorClass}`}>
+      <div className={`self-center flex flex-col items-center justify-center flex-1 w-full my-auto overflow-hidden ${colorClass}`}>
         {isPrinted ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-xl sm:text-2xl landscape:text-lg drop-shadow">🃏</span>
-            <span className="text-[7px] font-black text-amber-600 uppercase tracking-tighter font-serif">JOKER</span>
+            <span className="text-base sm:text-2xl landscape:text-base drop-shadow">🃏</span>
+            <span className="text-[6px] sm:text-[7px] font-black text-amber-600 uppercase tracking-tighter font-serif">JOKER</span>
           </div>
         ) : isCourt ? (
           <CourtCardArt rank={card.rank} suit={card.suit} colorClass={colorClass} />
         ) : isAce ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-2xl sm:text-3xl landscape:text-xl font-serif drop-shadow-sm leading-none">{suitIcon}</span>
-            <span className="text-[8px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5 landscape:hidden">ACE</span>
+            <span className="text-lg sm:text-2xl landscape:text-lg font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-[7px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5 landscape:hidden">ACE</span>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-xl sm:text-2xl landscape:text-lg font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-base sm:text-xl landscape:text-base font-serif drop-shadow-sm leading-none">{suitIcon}</span>
           </div>
         )}
       </div>
 
       {/* Bottom Right Corner Index (Inverted - hidden on compact mobile landscape) */}
-      <div className={`flex flex-col items-end leading-none rotate-180 pr-0.5 pb-0.5 landscape:hidden ${colorClass}`}>
-        <span className="font-serif font-black tracking-tight text-xs sm:text-sm">
+      <div className={`flex flex-col items-end leading-none rotate-180 pr-0.5 pb-0.2 sm:pb-0.5 landscape:hidden ${colorClass}`}>
+        <span className="font-serif font-black tracking-tight text-[11px] sm:text-sm">
           {isPrinted ? 'JK' : card.rank}
         </span>
-        <span className="text-[11px] sm:text-xs leading-tight font-serif mt-0.5">{suitIcon}</span>
+        <span className="text-[10px] sm:text-xs leading-none font-serif mt-0.5">{suitIcon}</span>
       </div>
 
       {/* "NEW" Drawn Card Badge tag if this is the card just drawn from table */}
