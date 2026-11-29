@@ -581,8 +581,14 @@ export default function GameTable({
                 <Trophy className="w-5 h-5" />
               </div>
               <div className="text-left">
-                <div className="text-xs font-black text-amber-300">
-                  🏆 {room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു (Show)!
+                <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5 flex-wrap">
+                  <span className="text-amber-400 text-lg animate-pulse">🔥</span>
+                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 drop-shadow">
+                    അപ്പേട്ടൻ കീ!
+                  </span>
+                  <span className="text-white text-xs sm:text-sm font-extrabold">
+                    ({room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു!)
+                  </span>
                 </div>
                 <div className="text-[11px] text-slate-300 mt-0.5">
                   പോയിന്റ് കുറയ്ക്കാൻ കാർഡുകൾ താഴത്തെ സ്ലോട്ടുകളിൽ ക്രമീകരിക്കുക. ശേഷം സമർപ്പിക്കുക.
@@ -599,8 +605,8 @@ export default function GameTable({
             </button>
           </div>
         )}
-        {/* Table Center Row: Decks & Joker & Drawn Card */}
-        <div className="flex items-center justify-center gap-2.5 sm:gap-6 my-auto py-1">
+        {/* Table Center Row: Decks & Joker & Drawn Card (Luxury Felt Plate) */}
+        <div className="inline-flex items-center justify-center gap-2.5 sm:gap-6 my-auto py-1 px-3 sm:px-6 mx-auto rounded-2xl bg-black/40 border border-amber-500/20 shadow-2xl backdrop-blur-sm">
           {/* Closed Deck (Draw) */}
           <div className="flex flex-col items-center">
             <div
@@ -617,7 +623,7 @@ export default function GameTable({
                 {room?.deckCount ?? 50}
               </span>
             </div>
-            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-0.5 uppercase tracking-tight">
+            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-1 sm:mt-1.5 uppercase tracking-tight">
               Draw Deck
             </span>
           </div>
@@ -667,7 +673,7 @@ export default function GameTable({
                 </div>
               )}
             </div>
-            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-0.5 uppercase tracking-tight">
+            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-1 sm:mt-1.5 uppercase tracking-tight">
               {isDrawPhase && room?.topDiscard
                 ? 'Tap to Draw'
                 : isDiscardPhase
@@ -803,32 +809,32 @@ export default function GameTable({
                 onClick={() => handleSlotClick(groupIdx)}
                 onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
                 onDrop={(e) => handleDropOnSlot(e, groupIdx)}
-                className={`p-1 sm:p-1.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between ${
+                className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md ${
                   isGroupPure
-                    ? 'bg-emerald-950/40 border-emerald-500/70 shadow-sm'
+                    ? 'bg-emerald-950/50 border-emerald-400/80 ring-1 ring-emerald-500/40 shadow-emerald-950/50'
                     : isGroupImpure
-                    ? 'bg-blue-950/40 border-blue-500/70 shadow-sm'
+                    ? 'bg-blue-950/50 border-blue-400/80 ring-1 ring-blue-500/40 shadow-blue-950/50'
                     : isGroupSet
-                    ? 'bg-purple-950/40 border-purple-500/70 shadow-sm'
-                    : 'bg-black/30 border-slate-700/50 hover:border-slate-500'
-                } ${selectedCardIds.length > 0 ? 'hover:ring-2 hover:ring-amber-400/50' : ''}`}
+                    ? 'bg-purple-950/50 border-purple-400/80 ring-1 ring-purple-500/40 shadow-purple-950/50'
+                    : 'bg-black/50 border-amber-500/30 hover:border-amber-400/60'
+                } ${selectedCardIds.length > 0 ? 'hover:ring-2 hover:ring-amber-400/60' : ''}`}
               >
                 {/* Slot Header Badge - Single Clean Line */}
                 <div className="pb-0.5 text-[9px] sm:text-[10px] font-bold border-b border-white/10 flex items-center justify-between">
                   <div className="flex items-center gap-1">
                     <span className="text-slate-300">Set {groupIdx + 1} ({group.length})</span>
                     {isGroupPure && (
-                      <span className="text-emerald-400 bg-emerald-900/60 px-1 py-0.2 rounded font-black text-[8px]">
-                        Pure
+                      <span className="text-emerald-300 bg-emerald-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-emerald-500/40">
+                        Pure Seq
                       </span>
                     )}
                     {isGroupImpure && (
-                      <span className="text-blue-400 bg-blue-900/60 px-1 py-0.2 rounded font-black text-[8px]">
-                        2nd
+                      <span className="text-blue-300 bg-blue-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-blue-500/40">
+                        2nd Seq
                       </span>
                     )}
                     {isGroupSet && (
-                      <span className="text-purple-400 bg-purple-900/60 px-1 py-0.2 rounded font-black text-[8px]">
+                      <span className="text-purple-300 bg-purple-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-purple-500/40">
                         Set
                       </span>
                     )}
@@ -843,7 +849,7 @@ export default function GameTable({
                           e.stopPropagation();
                           handleMoveCard(selectedCardIds[0], groupIdx, 0);
                         }}
-                        className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/50 font-bold active:scale-95 transition-all cursor-pointer"
                         title="തുടക്കത്തിൽ വെയ്ക്കുക (Insert at beginning)"
                       >
                         ⇤ First
@@ -854,7 +860,7 @@ export default function GameTable({
                           e.stopPropagation();
                           handleMoveCard(selectedCardIds[0], groupIdx, -1);
                         }}
-                        className="px-1 py-0.2 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/40 font-bold active:scale-95 transition-all cursor-pointer"
+                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/50 font-bold active:scale-95 transition-all cursor-pointer"
                         title="അവസാനത്തിൽ വെയ്ക്കുക (Insert at end)"
                       >
                         End ⇥
@@ -863,8 +869,8 @@ export default function GameTable({
                   )}
                 </div>
 
-                {/* Overlapping Cards Container in this slot */}
-                <div className="flex items-center -space-x-8 sm:-space-x-7 landscape:-space-x-7.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-2 overflow-x-auto overflow-y-visible min-h-[64px] sm:min-h-[95px] landscape:min-h-[64px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                {/* Overlapping Cards Container in this slot - Spaced so rank and suit are 100% visible on every card! */}
+                <div className="flex items-center -space-x-5 sm:-space-x-6 landscape:-space-x-5.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-4 sm:pr-5 overflow-x-auto overflow-y-visible min-h-[68px] sm:min-h-[95px] landscape:min-h-[68px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
@@ -1176,19 +1182,23 @@ export default function GameTable({
         </div>
       )}
 
-      {/* ROUND END / MATCH END MODAL */}
+      {/* ROUND END / MATCH END MODAL - APPETTAN KEE ANNOUNCEMENT */}
       {(room?.state === 'declared' || room?.state === 'round_ended' || room?.state === 'match_ended') && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md animate-fadeIn">
-          <div className="w-full max-w-md bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col max-h-[90vh]">
+          <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-amber-950/40 to-slate-900 border-2 border-amber-400/90 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[90vh]">
             <div className="text-center py-2">
-              <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center mb-1">
-                <Trophy className="w-6 h-6" />
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2 animate-pulse">
+                <Sparkles className="w-4 h-4 text-amber-400" />
+                റൗണ്ട് വിജയം (Round Victory)
               </div>
-              <h2 className="text-xl font-black text-white">
-                {room.state === 'match_ended' ? 'Match Finished! (കളി കഴിഞ്ഞു)' : 'Round Completed! (റൗണ്ട് കഴിഞ്ഞു)'}
+              <div className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 tracking-tight animate-bounce drop-shadow-md">
+                🔥 അപ്പേട്ടൻ കീ! 🔥
+              </div>
+              <h2 className="text-base sm:text-lg font-black text-white mt-1">
+                🏆 {room.players.find(p => p.id === room.declaredBy)?.name || 'Winner'} ജയിച്ചു! (Rummy Show)
               </h2>
-              <p className="text-xs text-emerald-400 font-semibold mt-0.5">
-                Winner: {room.players.find(p => p.id === room.declaredBy)?.name || 'Winner'} (0 pts)
+              <p className="text-xs text-amber-300/90 font-medium mt-0.5">
+                {room.state === 'match_ended' ? '🎉 മാച്ച് ചാമ്പ്യൻ! (Match Champion)' : `റൗണ്ട് ${room.roundNumber} ഫലം (Results)`}
               </p>
             </div>
 

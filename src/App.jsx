@@ -253,14 +253,14 @@ export default function App() {
         <div className="flex-1 flex flex-col max-w-md mx-auto w-full p-4 overflow-y-auto gap-3">
           {/* Header Branding */}
           <div className="text-center mt-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2 shadow-sm">
               <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-              Rummy-Mullai Palam
+              Rummy - Mullayi Palam
             </div>
-            <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-200 to-amber-300 tracking-tight">
-              റമ്മി - മുല്ലൈ പാലം
+            <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 tracking-tight drop-shadow-md">
+              റമ്മി - മുള്ളായി പാലം
             </h1>
-            <p className="text-xs text-slate-400 mt-1">
+            <p className="text-xs text-slate-300 mt-1 font-medium">
               13 Cards Rummy • Online, Hotspot & Offline Solo Play
             </p>
           </div>

@@ -1,5 +1,5 @@
-// Service Worker for Rummy - Mullai Palam (Offline caching & PWA installability)
-const CACHE_NAME = 'mullai-rummy-v1';
+// Service Worker for Rummy - Mullayi Palam (റമ്മി - മുള്ളായി പാലം)
+const CACHE_NAME = 'mullayi-rummy-v2';
 const STATIC_ASSETS = [
   '/',
   '/index.html',

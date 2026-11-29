@@ -76,12 +76,12 @@ export default function RoomLobby({
       <div className="text-center my-2">
         <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/50 border border-emerald-500/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider mb-1">
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          Rummy-Mullai Palam
+          Rummy - Mullayi Palam
         </div>
-        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-white">
-          റമ്മി - മുല്ലൈ പാലം
+        <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
+          റമ്മി - മുള്ളായി പാലം
         </h1>
-        <p className="text-xs text-slate-400 mt-0.5">
+        <p className="text-xs text-slate-300 mt-0.5">
           13 Cards Indian Rummy • Multiplayer & Local Hotspot
         </p>
       </div>

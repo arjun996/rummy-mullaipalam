@@ -57,7 +57,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       humanPlayer.hasUnlockedJoker = true;
     }
 
-    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullai AI'];
+    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullayi AI'];
     const botPlayers = botNames.map((bName, idx) => {
       const bHand = shoe.splice(0, 13);
       return {

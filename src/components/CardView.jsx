@@ -140,21 +140,21 @@ export default function CardView({
 
   // Responsive sizing classes (Ultra-compact in mobile landscape & all screen sizes)
   const sizeClasses = {
-    xs: 'w-9 h-14 text-[10px]',
-    sm: 'w-10 h-15 sm:w-12 sm:h-18 landscape:w-9 landscape:h-14 text-[11px] sm:text-xs',
-    md: 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-10.5 landscape:h-15 text-xs sm:text-sm',
-    lg: 'w-14 h-21 sm:w-18 sm:h-28 landscape:w-12 landscape:h-17 text-sm sm:text-base',
-  }[size] || 'w-12 h-18 sm:w-16 sm:h-24 landscape:w-10.5 landscape:h-15 text-xs sm:text-sm';
+    xs: 'w-10 h-15 text-[10px]',
+    sm: 'w-11 h-16 sm:w-13 sm:h-19 text-xs',
+    md: 'w-12 h-17 sm:w-15 sm:h-22 landscape:w-11.5 landscape:h-16 text-xs sm:text-sm',
+    lg: 'w-14 h-20 sm:w-18 sm:h-26 text-sm sm:text-base',
+  }[size] || 'w-12 h-17 sm:w-15 sm:h-22 landscape:w-11.5 landscape:h-16 text-xs sm:text-sm';
 
   return (
     <div
       onClick={!disabled ? onClick : undefined}
       className={`
-        relative flex flex-col justify-between p-1 sm:p-1.5 landscape:p-0.5 rounded-xl bg-gradient-to-b from-white via-stone-50 to-neutral-100 select-none
-        transition-all duration-150 active:scale-95 cursor-pointer box-border
+        relative flex flex-col justify-between p-1 rounded-xl bg-gradient-to-b from-white via-[#fdfdfc] to-[#f4f2ec] select-none
+        transition-all duration-150 active:scale-95 cursor-pointer box-border hover:-translate-y-1
         ${sizeClasses}
-        ${isSelected ? 'card-selected z-30' : 'shadow-md hover:shadow-xl z-10'}
-        ${isJoker ? 'joker-glow ring-2 ring-amber-400 border-amber-300' : 'border border-neutral-300'}
+        ${isSelected ? 'card-selected z-30 ring-2 ring-sky-400' : 'shadow-[0_2px_5px_rgba(0,0,0,0.3)] hover:shadow-xl z-10'}
+        ${isJoker ? 'joker-glow ring-2 ring-amber-400 border-amber-300' : 'border border-slate-300'}
         ${isNewlyDrawn ? 'ring-3 ring-emerald-400 shadow-emerald-500/50 shadow-lg' : ''}
         ${disabled ? 'opacity-60 cursor-not-allowed' : ''}
         ${highlight ? 'ring-2 ring-emerald-400' : ''}
@@ -162,15 +162,15 @@ export default function CardView({
       style={{
         boxShadow: isSelected 
           ? '0 14px 28px rgba(0,0,0,0.5), 0 0 0 2.5px #38bdf8' 
-          : '0 2px 5px rgba(0,0,0,0.25), inset 0 0 0 0.5px rgba(255,255,255,0.8)'
+          : '0 2px 5px rgba(0,0,0,0.25), inset 0 0 0 0.5px rgba(255,255,255,0.9)'
       }}
     >
-      {/* Top Left Index (Traditional Serif font) */}
-      <div className={`flex flex-col items-center leading-none ${colorClass}`}>
-        <span className="font-serif font-black tracking-tighter text-xs sm:text-sm landscape:text-[11px]">
+      {/* Top Left Index - Pinned to corner so rank & suit are ALWAYS 100% visible during horizontal card overlaps */}
+      <div className={`flex flex-col items-start leading-none pl-0.5 pt-0.5 ${colorClass}`}>
+        <span className="font-serif font-black tracking-tight text-xs sm:text-sm landscape:text-xs">
           {isPrinted ? 'JK' : card.rank}
         </span>
-        <span className="text-[10px] sm:text-xs landscape:text-[9px] leading-tight font-serif">{suitIcon}</span>
+        <span className="text-[11px] sm:text-xs landscape:text-[10px] leading-tight font-serif mt-0.5">{suitIcon}</span>
       </div>
 
       {/* Center Art - Classic OG Playing Card Style */}
@@ -195,11 +195,11 @@ export default function CardView({
       </div>
 
       {/* Bottom Right Corner Index (Inverted - hidden on compact mobile landscape) */}
-      <div className={`flex flex-col items-center leading-none rotate-180 landscape:hidden ${colorClass}`}>
-        <span className="font-serif font-black tracking-tighter text-xs sm:text-sm">
+      <div className={`flex flex-col items-end leading-none rotate-180 pr-0.5 pb-0.5 landscape:hidden ${colorClass}`}>
+        <span className="font-serif font-black tracking-tight text-xs sm:text-sm">
           {isPrinted ? 'JK' : card.rank}
         </span>
-        <span className="text-[10px] sm:text-xs leading-tight font-serif">{suitIcon}</span>
+        <span className="text-[11px] sm:text-xs leading-tight font-serif mt-0.5">{suitIcon}</span>
       </div>
 
       {/* "NEW" Drawn Card Badge tag if this is the card just drawn from table */}

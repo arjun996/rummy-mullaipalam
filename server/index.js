@@ -224,7 +224,7 @@ io.on('connection', (socket) => {
     const room = getRoom(roomCode);
     if (!room || room.players.length >= room.settings.maxPlayers) return;
     const botId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullai AI', 'Vava Bot', 'Unni AI'];
+    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullayi AI', 'Vava Bot', 'Unni AI'];
     const botName = botNames[room.players.length % botNames.length];
     joinRoom({ roomCode, playerId: botId, playerName: botName, isBot: true });
     broadcastRoom(room);
