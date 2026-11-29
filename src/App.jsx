@@ -1,0 +1,618 @@
+import React, { useState, useEffect } from 'react';
+import { io } from 'socket.io-client';
+import RoomLobby from './components/RoomLobby';
+import GameTable from './components/GameTable';
+import ScoreBoard from './components/ScoreBoard';
+import OfflineGame from './components/OfflineGame';
+import { toggleSound, isSoundEnabled } from './utils/audio';
+import {
+  Sparkles,
+  Wifi,
+  Users,
+  Play,
+  PlusCircle,
+  LogIn,
+  Settings,
+  Eye,
+  EyeOff,
+  User,
+  Gamepad2,
+  AlertCircle
+} from 'lucide-react';
+
+// Connect to current origin Socket.io server
+const socket = io('/', {
+  autoConnect: true,
+  transports: ['websocket', 'polling']
+});
+
+export default function App() {
+  const [mode, setMode] = useState('menu'); // 'menu' | 'lobby' | 'playing' | 'offline'
+  const [playerId] = useState(() => {
+    let id = localStorage.getItem('rummy_player_id');
+    if (!id) {
+      id = 'usr_' + Math.random().toString(36).substring(2, 9);
+      localStorage.setItem('rummy_player_id', id);
+    }
+    return id;
+  });
+
+  const [playerName, setPlayerName] = useState(() => {
+    return localStorage.getItem('rummy_player_name') || 'Player ' + Math.floor(Math.random() * 90 + 10);
+  });
+
+  // Room creation / join state
+  const [joinCodeInput, setJoinCodeInput] = useState('');
+  const [showCreateModal, setShowCreateModal] = useState(false);
+  const [room, setRoom] = useState(null);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [soundOn, setSoundOn] = useState(isSoundEnabled());
+  const [showScoreboard, setShowScoreboard] = useState(false);
+
+  // Host configuration settings
+  const [hostSettings, setHostSettings] = useState({
+    jokerMode: 'blind', // 'blind' or 'open'
+    firstDrop: 20,
+    middleDrop: 40,
+    maxPoints: 101, // 101, 201, or 0 (Single match)
+    maxPlayers: 4,
+    deckCount: 2, // 2 decks (default), 3 decks, etc.
+  });
+
+  // Save player name to local storage
+  const handleNameChange = (newName) => {
+    setPlayerName(newName);
+    localStorage.setItem('rummy_player_name', newName);
+    if (room?.code) {
+      socket.emit('update_name', { roomCode: room.code, playerId, newName });
+    }
+  };
+
+  // Check URL query param for instant join (e.g. from scanned Wi-Fi QR code)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const code = params.get('join');
+    if (code) {
+      setJoinCodeInput(code.toUpperCase());
+    }
+  }, []);
+
+  // Socket event listeners
+  useEffect(() => {
+    socket.on('connect', () => {
+      console.log('Connected to server with socket id:', socket.id);
+    });
+
+    socket.on('room_update', (updatedRoom) => {
+      setRoom(updatedRoom);
+      if (updatedRoom.state === 'lobby') {
+        setMode('lobby');
+      } else {
+        setMode('playing');
+      }
+    });
+
+    socket.on('action_error', (err) => {
+      setErrorMessage(err);
+      setTimeout(() => setErrorMessage(''), 3500);
+    });
+
+    socket.on('room_closed', () => {
+      alert('The room has been closed by the host. All room data has been cleared.');
+      setRoom(null);
+      setMode('menu');
+    });
+
+    return () => {
+      socket.off('connect');
+      socket.off('room_update');
+      socket.off('action_error');
+      socket.off('room_closed');
+    };
+  }, [playerId]);
+
+  // Create Room
+  const handleCreateRoom = () => {
+    socket.emit('create_room', {
+      hostId: playerId,
+      hostName: playerName,
+      settings: hostSettings
+    }, (res) => {
+      if (res.success) {
+        setRoom(res.room);
+        setMode('lobby');
+        setShowCreateModal(false);
+      }
+    });
+  };
+
+  // Join Room
+  const handleJoinRoom = () => {
+    if (!joinCodeInput.trim()) return;
+    socket.emit('join_room', {
+      roomCode: joinCodeInput.trim().toUpperCase(),
+      playerId,
+      playerName
+    }, (res) => {
+      if (res.success) {
+        setRoom(res.room);
+        setMode(res.room.state === 'lobby' ? 'lobby' : 'playing');
+      } else {
+        setErrorMessage(res.error || 'Failed to join room');
+        setTimeout(() => setErrorMessage(''), 3500);
+      }
+    });
+  };
+
+  const handleStartGame = () => {
+    if (!room?.code) return;
+    socket.emit('start_game', { roomCode: room.code });
+  };
+
+  const handleToggleReady = (isReady) => {
+    if (!room?.code) return;
+    socket.emit('set_ready', { roomCode: room.code, playerId, isReady });
+  };
+
+  const handleAddBot = () => {
+    if (!room?.code) return;
+    socket.emit('add_bot', { roomCode: room.code });
+  };
+
+  const handleDrawCard = (source) => {
+    if (!room?.code) return;
+    socket.emit('draw_card', { roomCode: room.code, playerId, source });
+  };
+
+  const handleDiscardCard = (cardId) => {
+    if (!room?.code) return;
+    socket.emit('discard_card', { roomCode: room.code, playerId, cardId });
+  };
+
+  const handleDropRound = () => {
+    if (!room?.code) return;
+    socket.emit('drop_round', { roomCode: room.code, playerId });
+  };
+
+  const handleDeclareHand = (discardCardId) => {
+    if (!room?.code) return;
+    socket.emit('declare_hand', { roomCode: room.code, playerId, discardCardId });
+  };
+
+  const handleUpdateGroups = (groups) => {
+    if (!room?.code) return;
+    socket.emit('update_groups', { roomCode: room.code, playerId, groups });
+  };
+
+  const handleNextRound = () => {
+    if (!room?.code) return;
+    socket.emit('next_round', { roomCode: room.code });
+  };
+
+  const handleLeaveRoom = () => {
+    if (room?.code) {
+      socket.emit('close_room', { roomCode: room.code });
+    }
+    setRoom(null);
+    setMode('menu');
+  };
+
+  return (
+    <div className="h-full w-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans">
+      {/* ERROR TOAST */}
+      {errorMessage && (
+        <div className="fixed top-3 left-1/2 -translate-x-1/2 z-50 bg-rose-600 text-white px-4 py-2 rounded-xl text-xs font-bold shadow-2xl flex items-center gap-2 animate-bounce">
+          <AlertCircle className="w-4 h-4" />
+          <span>{errorMessage}</span>
+        </div>
+      )}
+
+      {/* 1. MAIN MENU SCREEN */}
+      {mode === 'menu' && (
+        <div className="flex-1 flex flex-col max-w-md mx-auto w-full p-4 overflow-y-auto gap-3">
+          {/* Header Branding */}
+          <div className="text-center mt-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/60 border border-emerald-500/40 text-emerald-300 text-xs font-bold uppercase tracking-wider mb-2">
+              <Sparkles className="w-3.5 h-3.5 text-amber-400" />
+              Rummy-Mullai Palam
+            </div>
+            <h1 className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-emerald-400 via-teal-200 to-amber-300 tracking-tight">
+              റമ്മി - മുല്ലൈ പാലം
+            </h1>
+            <p className="text-xs text-slate-400 mt-1">
+              13 Cards Rummy • Online, Hotspot & Offline Solo Play
+            </p>
+          </div>
+
+          {/* Player Name Profile Box */}
+          <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg">
+            <label className="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5 mb-1.5">
+              <User className="w-3.5 h-3.5 text-emerald-400" /> Your Player Name (നിങ്ങളുടെ പേര്)
+            </label>
+            <div className="flex items-center gap-2">
+              <input
+                type="text"
+                value={playerName}
+                onChange={(e) => handleNameChange(e.target.value)}
+                maxLength={16}
+                placeholder="Enter player name"
+                className="flex-1 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-sm font-bold text-white focus:outline-none focus:border-emerald-500"
+              />
+            </div>
+          </div>
+
+          {/* Action Cards: Create Room, Join Room, Offline Play */}
+          <div className="space-y-3">
+            {/* Create Room Button */}
+            <button
+              onClick={() => setShowCreateModal(true)}
+              className="w-full py-4 px-4 rounded-2xl bg-gradient-to-r from-emerald-600 via-teal-600 to-emerald-700 hover:from-emerald-500 hover:to-teal-500 text-white font-black text-sm shadow-xl active:scale-95 transition-all flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center">
+                  <PlusCircle className="w-6 h-6 text-white" />
+                </div>
+                <div className="text-left">
+                  <div className="text-sm font-bold">Create Private Room</div>
+                  <div className="text-[10px] text-emerald-200">റൂം ഉണ്ടാക്കുക (Blind / Open Joker, Points)</div>
+                </div>
+              </div>
+              <Play className="w-4 h-4 fill-current opacity-80" />
+            </button>
+
+            {/* Join Room Box */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg">
+              <div className="text-xs font-bold text-slate-300 mb-2 flex items-center gap-1.5">
+                <LogIn className="w-4 h-4 text-amber-400" />
+                Join Existing Room (കോഡ് അടിച്ച് കയറുക)
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={joinCodeInput}
+                  onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
+                  placeholder="ROOM CODE"
+                  maxLength={6}
+                  className="flex-1 px-3 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm font-mono font-bold tracking-widest text-amber-400 uppercase focus:outline-none focus:border-amber-500"
+                />
+                <button
+                  onClick={handleJoinRoom}
+                  disabled={!joinCodeInput.trim()}
+                  className="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 disabled:bg-slate-800 disabled:text-slate-600 text-slate-950 font-black text-xs active:scale-95 transition-all"
+                >
+                  Join
+                </button>
+              </div>
+            </div>
+
+            {/* Offline Solo Practice vs Bots */}
+            <button
+              onClick={() => setMode('offline')}
+              className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-200 font-bold text-xs shadow-md active:scale-95 transition-all flex items-center justify-between"
+            >
+              <div className="flex items-center gap-3">
+                <div className="w-9 h-9 rounded-xl bg-indigo-950 text-indigo-400 border border-indigo-800/50 flex items-center justify-center">
+                  <Gamepad2 className="w-5 h-5" />
+                </div>
+                <div className="text-left">
+                  <div className="text-xs font-bold text-slate-100">Play Offline vs AI Bots</div>
+                  <div className="text-[10px] text-slate-400">ഇന്റർനെറ്റ് ഇല്ലാതെ ഒറ്റക്ക് കളിക്കാം</div>
+                </div>
+              </div>
+              <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-900/60 text-indigo-300 font-bold">
+                Solo
+              </span>
+            </button>
+          </div>
+
+          {/* Footer Info */}
+          <div className="mt-4 pt-2 border-t border-slate-900 text-center text-[10px] text-slate-400 flex items-center justify-center gap-2">
+            <Wifi className="w-3 h-3 text-emerald-400" />
+            <span>Supports Wi-Fi Hotspot Local Network & Online Play</span>
+          </div>
+        </div>
+      )}
+
+      {/* 2. CREATE ROOM MODAL (HOST SETTINGS) */}
+      {showCreateModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/80 backdrop-blur-sm animate-fadeIn">
+          <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col max-h-[92vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <Settings className="w-5 h-5 text-emerald-400" />
+                <h3 className="font-black text-sm text-white">Create Room (റൂം സെറ്റിംഗ്സ്)</h3>
+              </div>
+              <button
+                onClick={() => setShowCreateModal(false)}
+                className="text-slate-400 hover:text-white text-xs px-2 py-1"
+              >
+                Cancel
+              </button>
+            </div>
+
+            <div className="space-y-3.5 my-3 text-xs">
+              {/* 1. Joker Visibility Mode */}
+              <div>
+                <label className="font-bold text-slate-300 block mb-1">
+                  1. Joker Visibility (ജോക്കർ കാണിക്കൽ)
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    onClick={() => setHostSettings({ ...hostSettings, jokerMode: 'blind' })}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      hostSettings.jokerMode === 'blind'
+                        ? 'bg-indigo-950 border-indigo-400 text-indigo-200 ring-1 ring-indigo-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center gap-1">
+                      <EyeOff className="w-3.5 h-3.5 text-indigo-400" /> Blind Joker
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      സെറ്റ് ആയാൽ മാത്രം കാണാം
+                    </div>
+                  </button>
+
+                  <button
+                    onClick={() => setHostSettings({ ...hostSettings, jokerMode: 'open' })}
+                    className={`p-2.5 rounded-xl border text-left transition-all ${
+                      hostSettings.jokerMode === 'open'
+                        ? 'bg-emerald-950 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    <div className="font-bold flex items-center gap-1">
+                      <Eye className="w-3.5 h-3.5 text-emerald-400" /> Open Joker
+                    </div>
+                    <div className="text-[10px] text-slate-400 mt-0.5">
+                      എല്ലാവർക്കും തുടക്കത്തിലെ കാണാം
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              {/* 2. First Drop & Middle Drop Points */}
+              <div className="grid grid-cols-2 gap-2">
+                <div>
+                  <label className="font-bold text-slate-300 block mb-1">
+                    First Drop Points
+                  </label>
+                  <select
+                    value={hostSettings.firstDrop}
+                    onChange={(e) => setHostSettings({ ...hostSettings, firstDrop: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
+                  >
+                    <option value={10}>10 Points</option>
+                    <option value={20}>20 Points (Default)</option>
+                    <option value={25}>25 Points</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="font-bold text-slate-300 block mb-1">
+                    Middle Drop Points
+                  </label>
+                  <select
+                    value={hostSettings.middleDrop}
+                    onChange={(e) => setHostSettings({ ...hostSettings, middleDrop: Number(e.target.value) })}
+                    className="w-full p-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold"
+                  >
+                    <option value={30}>30 Points</option>
+                    <option value={40}>40 Points (Default)</option>
+                    <option value={50}>50 Points</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* 3. Elimination Max Points (Manual Input & Presets) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-300">
+                    Match Elimination Points (എലിമിനേഷൻ പോയിന്റ്)
+                  </label>
+                  <span className="text-[10px] text-amber-400 font-bold">
+                    {hostSettings.maxPoints === 0 ? 'Single Deal (1 Round)' : `${hostSettings.maxPoints} pts`}
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2 mb-2">
+                  <div className="relative flex-1">
+                    <input
+                      type="number"
+                      min={0}
+                      max={1000}
+                      value={hostSettings.maxPoints === 0 ? '' : hostSettings.maxPoints}
+                      onChange={(e) => {
+                        const val = e.target.value === '' ? 0 : Math.max(0, parseInt(e.target.value) || 0);
+                        setHostSettings({ ...hostSettings, maxPoints: val });
+                      }}
+                      placeholder="Enter points (e.g. 101, 201, 300)"
+                      className="w-full px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold text-xs focus:outline-none focus:border-amber-400"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setHostSettings({ ...hostSettings, maxPoints: 0 })}
+                    className={`px-3 py-2 rounded-xl border text-xs font-bold transition-all ${
+                      hostSettings.maxPoints === 0
+                        ? 'bg-amber-500 text-slate-950 border-amber-400'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    1 Round Only
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-4 gap-1.5">
+                  {[80, 101, 150, 201].map(pts => (
+                    <button
+                      key={pts}
+                      type="button"
+                      onClick={() => setHostSettings({ ...hostSettings, maxPoints: pts })}
+                      className={`py-1 rounded-lg border text-center text-[11px] font-bold ${
+                        hostSettings.maxPoints === pts
+                          ? 'bg-amber-500/20 text-amber-300 border-amber-500/60'
+                          : 'bg-slate-950/60 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {pts} Pool
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* 4. Number of Players (Manual Input & Stepper) */}
+              <div>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="font-bold text-slate-300">
+                    Number of Players (കളിക്കാരുടെ എണ്ണം: 2 - 6)
+                  </label>
+                  <span className="text-[10px] text-emerald-400 font-bold">
+                    {hostSettings.maxPlayers} Players
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="number"
+                    min={2}
+                    max={6}
+                    value={hostSettings.maxPlayers}
+                    onChange={(e) => {
+                      const val = Math.min(6, Math.max(2, parseInt(e.target.value) || 2));
+                      setHostSettings({ ...hostSettings, maxPlayers: val });
+                    }}
+                    className="w-20 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-white font-bold text-xs text-center focus:outline-none focus:border-emerald-400"
+                  />
+                  <div className="flex-1 flex gap-1">
+                    {[2, 3, 4, 5, 6].map(num => (
+                      <button
+                        key={num}
+                        type="button"
+                        onClick={() => setHostSettings({ ...hostSettings, maxPlayers: num })}
+                        className={`flex-1 py-1.5 rounded-xl border text-center font-bold text-xs ${
+                          hostSettings.maxPlayers === num
+                            ? 'bg-emerald-600 text-white border-emerald-400'
+                            : 'bg-slate-950 border-slate-800 text-slate-400'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* 5. Deck Count (ഡെക്ക് എണ്ണം) */}
+              <div>
+                <label className="font-bold text-slate-300 block mb-1">
+                  ഡെക്ക് എണ്ണം (Deck Count / Total Cards)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setHostSettings({ ...hostSettings, deckCount: 2 })}
+                    className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                      hostSettings.deckCount === 2
+                        ? 'bg-emerald-950 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    2 Decks (106 cards)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHostSettings({ ...hostSettings, deckCount: 3 })}
+                    className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                      hostSettings.deckCount === 3
+                        ? 'bg-emerald-950 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    3 Decks (159 cards)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setHostSettings({ ...hostSettings, deckCount: 1 })}
+                    className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                      hostSettings.deckCount === 1
+                        ? 'bg-emerald-950 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400'
+                    }`}
+                  >
+                    1 Deck (53 cards)
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <button
+              onClick={handleCreateRoom}
+              className="w-full mt-2 py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white font-black text-xs active:scale-95 transition-all shadow-lg"
+            >
+              Confirm & Create Room
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 3. LOBBY SCREEN */}
+      {mode === 'lobby' && (
+        <RoomLobby
+          room={room}
+          playerId={playerId}
+          onStartGame={handleStartGame}
+          onToggleReady={handleToggleReady}
+          onUpdateName={handleNameChange}
+          onAddBot={handleAddBot}
+          onLeaveRoom={handleLeaveRoom}
+        />
+      )}
+
+      {/* 4. ACTIVE GAME SCREEN */}
+      {mode === 'playing' && (
+        <>
+          <GameTable
+            room={room}
+            playerId={playerId}
+            onDrawCard={handleDrawCard}
+            onDiscardCard={handleDiscardCard}
+            onDropRound={handleDropRound}
+            onDeclareHand={handleDeclareHand}
+            onUpdateGroups={handleUpdateGroups}
+            onApproveShow={() => socket.emit('approve_show', { roomCode: room.code, playerId })}
+            onPlayerLeaveOption={({ option }) => socket.emit('player_leave_option', { roomCode: room.code, playerId, option })}
+            onAddMidGamePlayer={({ name, isBot, initialScore }) => socket.emit('add_midgame_player', { roomCode: room.code, name, isBot, initialScore })}
+            onNextRound={handleNextRound}
+            onOpenScoreboard={() => setShowScoreboard(true)}
+            soundEnabled={soundOn}
+            onToggleSound={() => {
+              const newState = !soundOn;
+              setSoundOn(newState);
+              toggleSound(newState);
+            }}
+            onLeaveRoom={handleLeaveRoom}
+          />
+
+          <ScoreBoard
+            isOpen={showScoreboard}
+            onClose={() => setShowScoreboard(false)}
+            room={room}
+            players={room?.players}
+            roundHistory={room?.roundHistory}
+            maxPoints={room?.settings?.maxPoints}
+          />
+        </>
+      )}
+
+      {/* 5. OFFLINE SOLO MODE */}
+      {mode === 'offline' && (
+        <OfflineGame
+          onExit={() => setMode('menu')}
+          initialSettings={hostSettings}
+          playerName={playerName}
+        />
+      )}
+    </div>
+  );
+}

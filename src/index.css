@@ -1,0 +1,55 @@
+@import "tailwindcss";
+
+@layer utilities {
+  /* Prevent pull-to-refresh and rubber-band scrolling on mobile */
+  html, body {
+    overscroll-behavior: none;
+    -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+    touch-action: manipulation;
+  }
+}
+
+/* Casino Felt Surface Styling */
+.felt-table {
+  background: radial-gradient(circle at 50% 45%, #064e3b 0%, #022c22 75%, #011812 100%);
+  box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.7);
+}
+
+/* Joker Glow Pulse Effect requested by user */
+@keyframes jokerPulse {
+  0%, 100% {
+    box-shadow: 0 0 10px 2px rgba(234, 179, 8, 0.7), inset 0 0 8px rgba(234, 179, 8, 0.4);
+    border-color: #facc15;
+  }
+  50% {
+    box-shadow: 0 0 20px 6px rgba(234, 179, 8, 0.95), inset 0 0 14px rgba(250, 204, 21, 0.6);
+    border-color: #fef08a;
+  }
+}
+
+.joker-glow {
+  animation: jokerPulse 2s infinite ease-in-out;
+  position: relative;
+}
+
+/* Card elevation when selected */
+.card-selected {
+  transform: translateY(-14px);
+  box-shadow: 0 12px 24px -4px rgba(0, 0, 0, 0.6), 0 0 0 2.5px #38bdf8;
+}
+
+/* Shimmer effect for joker badge */
+@keyframes shimmer {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(100%); }
+}
+
+.shimmer-badge::after {
+  content: '';
+  position: absolute;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+  animation: shimmer 2s infinite;
+}
