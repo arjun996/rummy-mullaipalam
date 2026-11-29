@@ -138,13 +138,13 @@ export default function CardView({
   const isCourt = card.rank === 'K' || card.rank === 'Q' || card.rank === 'J';
   const isAce = card.rank === 'A';
 
-  // Responsive sizing classes (Ultra-compact in mobile landscape & all screen sizes)
+  // Responsive sizing classes (Larger, bold, clearly readable on all devices)
   const sizeClasses = {
-    xs: 'w-10 h-15 text-[10px]',
-    sm: 'w-11 h-16 sm:w-13 sm:h-19 text-xs',
-    md: 'w-12 h-17 sm:w-15 sm:h-22 landscape:w-11.5 landscape:h-16 text-xs sm:text-sm',
-    lg: 'w-14 h-20 sm:w-18 sm:h-26 text-sm sm:text-base',
-  }[size] || 'w-12 h-17 sm:w-15 sm:h-22 landscape:w-11.5 landscape:h-16 text-xs sm:text-sm';
+    xs: 'w-11 h-16 sm:w-13 sm:h-18 text-[11px]',
+    sm: 'w-13 h-18 sm:w-15 sm:h-21 text-xs',
+    md: 'w-14 h-20 sm:w-17 sm:h-24 landscape:w-13 landscape:h-18.5 text-xs sm:text-sm',
+    lg: 'w-16 h-22 sm:w-20 sm:h-28 text-sm sm:text-base',
+  }[size] || 'w-14 h-20 sm:w-17 sm:h-24 landscape:w-13 landscape:h-18.5 text-xs sm:text-sm';
 
   return (
     <div
@@ -177,19 +177,19 @@ export default function CardView({
       <div className={`self-center flex flex-col items-center justify-center flex-1 w-full my-auto overflow-hidden ${colorClass}`}>
         {isPrinted ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-base sm:text-2xl landscape:text-base drop-shadow">🃏</span>
-            <span className="text-[6px] sm:text-[7px] font-black text-amber-600 uppercase tracking-tighter font-serif">JOKER</span>
+            <span className="text-xl sm:text-2xl landscape:text-lg drop-shadow">🃏</span>
+            <span className="text-[7px] sm:text-[8px] font-black text-amber-600 uppercase tracking-tighter font-serif">JOKER</span>
           </div>
         ) : isCourt ? (
           <CourtCardArt rank={card.rank} suit={card.suit} colorClass={colorClass} />
         ) : isAce ? (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-lg sm:text-2xl landscape:text-lg font-serif drop-shadow-sm leading-none">{suitIcon}</span>
-            <span className="text-[7px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5 landscape:hidden">ACE</span>
+            <span className="text-2xl sm:text-3xl landscape:text-xl font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-[8px] font-serif font-bold opacity-60 uppercase tracking-widest mt-0.5 landscape:hidden">ACE</span>
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center">
-            <span className="text-base sm:text-xl landscape:text-base font-serif drop-shadow-sm leading-none">{suitIcon}</span>
+            <span className="text-xl sm:text-2xl landscape:text-lg font-serif drop-shadow-sm leading-none">{suitIcon}</span>
           </div>
         )}
       </div>

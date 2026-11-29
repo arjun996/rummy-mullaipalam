@@ -953,7 +953,7 @@ export default function GameTable({
                 </div>
 
                 {/* Overlapping Cards Container in this slot - Spaced so rank and suit are 100% visible on every card! */}
-                <div className="flex items-center -space-x-5 sm:-space-x-6 landscape:-space-x-5.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-4 sm:pr-5 overflow-x-auto overflow-y-visible min-h-[68px] sm:min-h-[95px] landscape:min-h-[68px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div className="flex items-center -space-x-4 sm:-space-x-5 landscape:-space-x-4.5 pt-1 sm:pt-2 pb-0.5 px-0.5 pr-4 sm:pr-5 overflow-x-auto overflow-y-visible min-h-[76px] sm:min-h-[105px] landscape:min-h-[76px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {group.length === 0 ? (
                     <div className="w-full text-center py-4 text-[11px] text-slate-500 italic">
                       Drag / Tap here to place
