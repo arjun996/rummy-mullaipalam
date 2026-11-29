@@ -20,7 +20,8 @@ import {
   User,
   Gamepad2,
   AlertCircle,
-  RotateCcw
+  RotateCcw,
+  LogOut
 } from 'lucide-react';
 
 // Connect to current origin Socket.io server
@@ -51,6 +52,50 @@ export default function App() {
   const [errorMessage, setErrorMessage] = useState('');
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [showScoreboard, setShowScoreboard] = useState(false);
+  const [showQuitConfirmModal, setShowQuitConfirmModal] = useState(false);
+
+  // Intercept back button during game or lobby to prevent site from abruptly closing
+  useEffect(() => {
+    if (mode === 'playing' || mode === 'offline' || mode === 'lobby') {
+      // Push history state to capture back button/gesture
+      window.history.pushState({ inGame: true }, '', window.location.href);
+
+      const onPopState = () => {
+        // Prevent default back behavior: re-push state and show Quit confirmation
+        window.history.pushState({ inGame: true }, '', window.location.href);
+        setShowQuitConfirmModal(true);
+      };
+
+      const onBeforeUnload = (e) => {
+        e.preventDefault();
+        e.returnValue = '';
+        return '';
+      };
+
+      window.addEventListener('popstate', onPopState);
+      window.addEventListener('beforeunload', onBeforeUnload);
+
+      return () => {
+        window.removeEventListener('popstate', onPopState);
+        window.removeEventListener('beforeunload', onBeforeUnload);
+      };
+    }
+  }, [mode]);
+
+  const handleConfirmQuit = () => {
+    setShowQuitConfirmModal(false);
+    if (mode === 'playing' && room?.code) {
+      socket.emit('player_leave_option', { roomCode: room.code, playerId, option: 'remove' });
+    } else if (mode === 'lobby' && room?.code) {
+      handleLeaveRoom();
+    }
+    setRoom(null);
+    setMode('menu');
+  };
+
+  const handleCancelQuit = () => {
+    setShowQuitConfirmModal(false);
+  };
 
   // PWA Install State
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -757,7 +802,7 @@ export default function App() {
           onToggleReady={handleToggleReady}
           onUpdateName={handleNameChange}
           onAddBot={handleAddBot}
-          onLeaveRoom={handleLeaveRoom}
+          onLeaveRoom={() => setShowQuitConfirmModal(true)}
         />
       )}
 
@@ -783,7 +828,7 @@ export default function App() {
               setSoundOn(newState);
               toggleSound(newState);
             }}
-            onLeaveRoom={handleLeaveRoom}
+            onLeaveRoom={() => setShowQuitConfirmModal(true)}
           />
 
           <ScoreBoard
@@ -800,10 +845,48 @@ export default function App() {
       {/* 5. OFFLINE SOLO MODE */}
       {mode === 'offline' && (
         <OfflineGame
-          onExit={() => setMode('menu')}
+          onExit={() => setShowQuitConfirmModal(true)}
           initialSettings={hostSettings}
           playerName={playerName}
         />
+      )}
+
+      {/* QUIT GAME CONFIRMATION MODAL (Intercepts Back button & Exit click) */}
+      {showQuitConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md animate-fadeIn">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-slate-700 rounded-3xl p-5 shadow-2xl flex flex-col gap-3 text-center">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center shadow-inner">
+              <LogOut className="w-6 h-6" />
+            </div>
+
+            <div>
+              <h3 className="text-lg font-black text-white">കളി നിർത്തണോ? (Quit Game?)</h3>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                കളിയിൽ നിന്ന് പുറത്തുപോയി ഹോം സ്ക്രീനിലേക്ക് മടങ്ങണോ?
+              </p>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                (Do you want to quit and return to the home screen?)
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-2">
+              <button
+                type="button"
+                onClick={handleCancelQuit}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold active:scale-95 transition-all cursor-pointer border border-slate-700"
+              >
+                അല്ല / No
+              </button>
+              <button
+                type="button"
+                onClick={handleConfirmQuit}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-500 hover:from-rose-500 hover:to-red-400 text-white font-black text-xs shadow-lg active:scale-95 transition-all cursor-pointer"
+              >
+                അതെ / Yes (Quit)
+              </button>
+            </div>
+          </div>
+        </div>
       )}
     </div>
   );
