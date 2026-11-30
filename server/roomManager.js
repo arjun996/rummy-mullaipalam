@@ -163,6 +163,7 @@ export function startRound(roomCode) {
 
   // Reset player states for the round
   for (const player of room.players) {
+    player.lastDrawnCardId = null;
     if (player.status !== 'eliminated') {
       player.status = 'active';
       player.roundPoints = 0;
@@ -233,19 +234,13 @@ export function playerDrawCard({ roomCode, playerId, source }) {
   }
 
   player.hand.push(drawnCard);
+  player.lastDrawnCardId = drawnCard.id;
 
-  // Add drawn card into the first group or last active group
-  let placed = false;
-  for (let i = 0; i < player.groups.length; i++) {
-    if (player.groups[i].length < 4) {
-      player.groups[i].push(drawnCard);
-      placed = true;
-      break;
-    }
+  // Always place newly drawn card into Box 0 (the big single box for leftovers/unarranged cards)
+  if (!player.groups || player.groups.length === 0) {
+    player.groups = [[], [], [], [], []];
   }
-  if (!placed) {
-    player.groups[player.groups.length - 1].push(drawnCard);
-  }
+  player.groups[0].push(drawnCard);
 
   room.turnPhase = 'discard';
   room.turnStartTime = Date.now();
@@ -279,6 +274,7 @@ export function playerDiscardCard({ roomCode, playerId, cardId }) {
 
   room.discardPile.push(discardedCard);
   player.turnsPlayedThisRound += 1;
+  player.lastDrawnCardId = null;
 
   // RULE 3: BLIND JOKER REVEAL CHECK!
   // "jocker kanikkathe kalikkunna kaliyil playerkk jocker vekkathe thanne main set ayal...

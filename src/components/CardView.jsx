@@ -151,7 +151,7 @@ export default function CardView({
       onClick={!disabled ? onClick : undefined}
       className={`
         relative flex flex-col justify-between p-0.5 sm:p-1 rounded-xl bg-gradient-to-b from-white via-[#fdfdfc] to-[#f4f2ec] select-none
-        transition-all duration-150 active:scale-95 cursor-pointer box-border hover:-translate-y-1 overflow-hidden
+        transition-all duration-150 active:scale-95 cursor-pointer box-border hover:-translate-y-1 overflow-visible
         ${sizeClasses}
         ${isSelected ? 'card-selected z-30 ring-2 ring-sky-400' : 'shadow-[0_2px_5px_rgba(0,0,0,0.3)] hover:shadow-xl z-10'}
         ${isJoker ? 'joker-glow ring-2 ring-amber-400 border-amber-300' : 'border border-slate-300'}
@@ -204,8 +204,8 @@ export default function CardView({
 
       {/* "NEW" Drawn Card Badge tag if this is the card just drawn from table */}
       {isNewlyDrawn && (
-        <div className="absolute -top-2.5 -left-1 px-1.5 py-0.5 bg-gradient-to-r from-emerald-600 to-teal-500 text-white font-black text-[8px] rounded-md shadow-md uppercase tracking-wider animate-bounce border border-emerald-300">
-          NEW
+        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 text-slate-950 font-black text-[9px] rounded-full shadow-xl uppercase tracking-wider animate-bounce border-2 border-white z-50 whitespace-nowrap drop-shadow-md">
+          ✨ NEW
         </div>
       )}
 

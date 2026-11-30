@@ -50,6 +50,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       hasUnlockedJoker: settings.jokerMode === 'open',
       turnsPlayedThisRound: 0,
       isBot: false,
+      lastDrawnCardId: null,
     };
     humanPlayer.groups = autoGroupCards(humanPlayer.hand, wildJoker);
     // User requirement: If dealt hand already contains an arranged pure sequence, unlock joker immediately before turn!
@@ -251,19 +252,13 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
       if (drawn) {
         capturedDrawnId = drawn.id;
+        player.lastDrawnCardId = drawn.id;
         player.hand.push(drawn);
-        // Put in first slot with space or last slot
-        let placed = false;
-        for (let i = 0; i < player.groups.length; i++) {
-          if (player.groups[i].length < 4) {
-            player.groups[i].push(drawn);
-            placed = true;
-            break;
-          }
+        // Always place drawn card into Box 0 (Leftovers / Big single box)
+        if (!player.groups || player.groups.length === 0) {
+          player.groups = [[], [], [], [], []];
         }
-        if (!placed) {
-          player.groups[player.groups.length - 1].push(drawn);
-        }
+        player.groups[0].push(drawn);
         next.turnPhase = 'discard';
       }
 
@@ -301,6 +296,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
       next.discardPile.push(disc);
       next.topDiscard = disc;
+      player.lastDrawnCardId = null;
       player.turnsPlayedThisRound += 1;
 
       // Check Blind Joker Unlock for Human Player!

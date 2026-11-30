@@ -522,8 +522,8 @@ export default function GameTable({
   const isBlindMode = room?.settings?.jokerMode === 'blind';
 
   // Drawn card detection for discard phase
-  const drawnCardObj = me?.hand?.find(c => c.id === newlyDrawnCardId) ||
-    (isDiscardPhase && me?.hand?.length === 14 ? me.hand[me.hand.length - 1] : null);
+  const drawnCardObj = me?.hand?.find(c => c.id === (me?.lastDrawnCardId || newlyDrawnCardId)) ||
+    (isDiscardPhase && me?.hand?.length === 14 ? (me?.groups?.[0]?.[me.groups[0].length - 1] || me.hand[me.hand.length - 1]) : null);
 
   // User requirement: "aa eduth card center sectionil kanikkunnille avide ath matram alla ozhivakkan vere card aan select cheiyunnathenil ath venam kanikkan ennit avide ulla ozhivakkal click cheithalum select cheitha card venm pokan"
   const selectedCardObj = me?.hand?.find(c => c.id === cardIdToDiscard);
@@ -1113,7 +1113,11 @@ export default function GameTable({
                           )}
                           <div
                             className={`flex-shrink-0 cursor-grab active:cursor-grabbing relative transition-all duration-200 ease-out ${
-                              isSelected ? 'z-50' : 'z-10 hover:-translate-y-1'
+                              isSelected
+                                ? 'z-50'
+                                : isDiscardPhase && card.id === drawnCardObj?.id
+                                ? 'z-40 -translate-y-2'
+                                : 'z-10 hover:-translate-y-1'
                             }`}
                             draggable={true}
                             onDragStart={(e) => handleDragStart(e, card.id, groupIdx)}

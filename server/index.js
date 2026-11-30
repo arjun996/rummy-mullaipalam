@@ -100,6 +100,7 @@ function getSanitizedRoomForPlayer(room, playerId) {
         hasUnlockedJoker: p.hasUnlockedJoker,
         isBot: p.isBot,
         lives: p.lives !== undefined ? p.lives : Number(room.settings?.maxLives ?? 5),
+        lastDrawnCardId: p.lastDrawnCardId || null,
         // Hand and groups are only revealed to self, or to all once round ends
         hand: (isMe || isRoundOver) ? p.hand : [],
         groups: (isMe || isRoundOver) ? p.groups : [[], [], [], [], []]
