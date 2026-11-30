@@ -299,14 +299,14 @@ export default function CardView({
 
       {/* "NEW" Drawn Card Badge tag if this is the card just drawn from table */}
       {isNewlyDrawn && (
-        <div className="absolute -top-3.5 left-1/2 -translate-x-1/2 px-2 py-0.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 text-slate-950 font-black text-[9px] rounded-full shadow-xl uppercase tracking-wider animate-bounce border-2 border-white z-50 whitespace-nowrap drop-shadow-md">
+        <div className="absolute top-1 right-1 px-1.5 py-0.5 bg-gradient-to-r from-emerald-500 via-teal-400 to-emerald-500 text-slate-950 font-black text-[8px] sm:text-[9px] rounded-md shadow-md uppercase tracking-wider animate-pulse border border-white z-40 whitespace-nowrap drop-shadow">
           ✨ NEW
         </div>
       )}
 
       {/* Golden JOKER Badge tag if card functions as Wild Joker */}
       {isJoker && !isPrinted && (
-        <div className="absolute -top-2 -right-1 px-1.5 py-0.2 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-[8px] rounded-full shadow-md uppercase tracking-tighter border border-amber-200">
+        <div className={`absolute ${isNewlyDrawn ? 'bottom-1 left-1' : 'top-1 right-1'} px-1.5 py-0.5 bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black text-[8px] rounded-md shadow-md uppercase tracking-tighter border border-amber-200 z-40`}>
           ★ JOKER
         </div>
       )}

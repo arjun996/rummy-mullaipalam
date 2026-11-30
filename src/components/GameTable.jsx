@@ -1116,7 +1116,7 @@ export default function GameTable({
                               isSelected
                                 ? 'z-50'
                                 : isDiscardPhase && card.id === drawnCardObj?.id
-                                ? 'z-40 -translate-y-2'
+                                ? 'z-40'
                                 : 'z-10 hover:-translate-y-1'
                             }`}
                             draggable={true}
