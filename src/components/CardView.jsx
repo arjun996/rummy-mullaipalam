@@ -16,89 +16,184 @@ const SUIT_COLORS = {
   'PJ': 'text-amber-600'
 };
 
-// Royal Court Card Center Illustrations (King, Queen, Jack)
-function CourtCardArt({ rank, suit, colorClass }) {
+// Classic Royal Court Card (Two-Headed Reversible Royalty: King, Queen, Jack)
+function CourtCardArt({ rank, suit }) {
   const isRed = suit === 'H' || suit === 'D';
-  const accentColor = isRed ? '#dc2626' : '#1e293b';
-  const goldColor = '#d97706';
+  const suitChar = SUIT_SYMBOLS[suit] || '♠';
 
-  if (rank === 'K') {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
-          {/* Royal King Crown & Robe Pattern */}
-          <rect x="6" y="8" width="36" height="48" rx="4" fill="#fef3c7" stroke={accentColor} strokeWidth="1.5" />
-          <path d="M12 20 L24 12 L36 20 L32 30 L16 30 Z" fill={goldColor} stroke={accentColor} strokeWidth="1" />
-          {/* Crown Jewels */}
-          <circle cx="24" cy="12" r="2" fill={accentColor} />
-          <circle cx="12" cy="20" r="1.5" fill={accentColor} />
-          <circle cx="36" cy="20" r="1.5" fill={accentColor} />
-          {/* King Face */}
-          <circle cx="24" cy="24" r="5" fill="#fde68a" stroke={accentColor} strokeWidth="0.8" />
-          {/* Royal Beard */}
-          <path d="M21 27 Q24 33 27 27 Z" fill="#b45309" />
-          {/* Scepter / Sword */}
-          <line x1="34" y1="26" x2="34" y2="48" stroke={goldColor} strokeWidth="2.5" strokeLinecap="round" />
-          <line x1="31" y1="30" x2="37" y2="30" stroke={accentColor} strokeWidth="1.5" />
-          {/* Center Suit Insignia */}
-          <text x="24" y="44" textAnchor="middle" fontSize="13" fill={accentColor} fontWeight="bold" fontFamily="serif">
-            {SUIT_SYMBOLS[suit]}
-          </text>
-        </svg>
-      </div>
-    );
-  }
+  const renderHalf = () => {
+    if (rank === 'K') {
+      return (
+        <g>
+          {/* King Crown */}
+          <path d="M24 13 L24 6 L32 10 L40 4 L48 10 L56 6 L56 13 Z" fill="#facc15" stroke="#18181b" strokeWidth="1" />
+          <rect x="24" y="13" width="32" height="4" fill="#f59e0b" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="40" cy="9" r="1.5" fill="#dc2626" />
+          <circle cx="31" cy="11" r="1.2" fill="#2563eb" />
+          <circle cx="49" cy="11" r="1.2" fill="#2563eb" />
 
-  if (rank === 'Q') {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
-          {/* Royal Queen Tiara & Robe */}
-          <rect x="6" y="8" width="36" height="48" rx="4" fill="#fdf2f8" stroke={accentColor} strokeWidth="1.5" />
-          <path d="M14 22 L18 14 L24 18 L30 14 L34 22 Z" fill={goldColor} stroke={accentColor} strokeWidth="1" />
-          {/* Queen Crown Jewels */}
-          <circle cx="18" cy="14" r="1.5" fill={accentColor} />
-          <circle cx="24" cy="18" r="1.5" fill="#ec4899" />
-          <circle cx="30" cy="14" r="1.5" fill={accentColor} />
+          {/* Hair locks */}
+          <path d="M22 17 Q15 25 18 36 Q22 41 25 41" fill="#e2e8f0" stroke="#1e293b" strokeWidth="1" />
+          <path d="M58 17 Q65 25 62 36 Q58 41 55 41" fill="#e2e8f0" stroke="#1e293b" strokeWidth="1" />
+          <path d="M19 25 Q16 32 19 36 M61 25 Q64 32 61 36" stroke="#3b82f6" strokeWidth="0.6" fill="none" />
+
           {/* Face */}
-          <circle cx="24" cy="25" r="5" fill="#fce7f3" stroke={accentColor} strokeWidth="0.8" />
-          {/* Rose / Flower Scepter */}
-          <circle cx="33" cy="33" r="3" fill="#f43f5e" />
-          <line x1="33" y1="36" x2="33" y2="48" stroke="#15803d" strokeWidth="2" strokeLinecap="round" />
-          {/* Center Suit Insignia */}
-          <text x="24" y="44" textAnchor="middle" fontSize="13" fill={accentColor} fontWeight="bold" fontFamily="serif">
-            {SUIT_SYMBOLS[suit]}
-          </text>
-        </svg>
-      </div>
-    );
-  }
+          <path d="M26 17 Q40 17 54 17 Q54 35 40 39 Q26 35 26 17 Z" fill="#fde68a" stroke="#1e293b" strokeWidth="0.8" />
+          <line x1="31" y1="21" x2="37" y2="20" stroke="#18181b" strokeWidth="1" />
+          <line x1="43" y1="20" x2="49" y2="21" stroke="#18181b" strokeWidth="1" />
+          <circle cx="34" cy="23.5" r="1" fill="#18181b" />
+          <circle cx="46" cy="23.5" r="1" fill="#18181b" />
+          <path d="M40 21 L41.5 26 L38.5 27" fill="none" stroke="#b45309" strokeWidth="0.8" />
 
-  if (rank === 'J') {
-    return (
-      <div className="w-full h-full flex flex-col items-center justify-center p-0.5">
-        <svg viewBox="0 0 48 64" className="w-full h-full max-h-10 sm:max-h-12 landscape:max-h-7" fill="none">
-          {/* Royal Jack Feather Cap & Armor */}
-          <rect x="6" y="8" width="36" height="48" rx="4" fill="#eff6ff" stroke={accentColor} strokeWidth="1.5" />
-          {/* Feather Beret */}
-          <path d="M14 22 C14 14 34 14 34 22 Z" fill="#3b82f6" stroke={accentColor} strokeWidth="1" />
-          <path d="M18 16 Q12 10 16 6" stroke="#ef4444" strokeWidth="2" strokeLinecap="round" fill="none" />
+          {/* Royal Mustache & Beard */}
+          <path d="M31 29 Q40 28 49 29 Q44 32 40 30 Q36 32 31 29 Z" fill="#78350f" stroke="#18181b" strokeWidth="0.8" />
+          <path d="M34 31 Q40 39 46 31 Z" fill="#9a3412" stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Ermine Collar & Ornate Robe */}
+          <path d="M18 39 Q40 44 62 39 L66 52 L14 52 Z" fill="#f8fafc" stroke="#1e293b" strokeWidth="0.8" />
+          
+          {/* Royal Brocade Tabard */}
+          <rect x="27" y="38" width="26" height="14" fill={isRed ? "#dc2626" : "#1e3a8a"} stroke="#18181b" strokeWidth="1" />
+          <path d="M40 38 L40 52 M27 45 L53 45" stroke="#facc15" strokeWidth="1.5" />
+          <rect x="37" y="42" width="6" height="6" fill="#facc15" transform="rotate(45 40 45)" stroke="#18181b" strokeWidth="0.6" />
+
+          {/* Shoulders / Sleeves */}
+          <path d="M7 42 Q15 37 23 40 L21 52 L7 52 Z" fill={isRed ? "#1d4ed8" : "#dc2626"} stroke="#18181b" strokeWidth="0.8" />
+          <path d="M73 42 Q65 37 57 40 L59 52 L73 52 Z" fill={isRed ? "#1d4ed8" : "#dc2626"} stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Upright Royal Sword */}
+          <rect x="10" y="14" width="3" height="32" fill="#cbd5e1" stroke="#18181b" strokeWidth="0.8" />
+          <polygon points="10,14 11.5,10 13,14" fill="#cbd5e1" stroke="#18181b" strokeWidth="0.8" />
+          <rect x="7" y="44" width="9" height="2.5" rx="0.5" fill="#f59e0b" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="11.5" cy="49" r="1.5" fill="#f59e0b" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="11.5" cy="44.5" r="2.8" fill="#fde68a" stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Corner Miniature Suit Pip */}
+          <text x="69" y="22" textAnchor="middle" fontSize="11" fill={isRed ? "#dc2626" : "#18181b"} fontWeight="bold" fontFamily="serif">
+            {suitChar}
+          </text>
+        </g>
+      );
+    }
+
+    if (rank === 'Q') {
+      return (
+        <g>
+          {/* Queen Veil */}
+          <path d="M17 17 Q40 9 63 17 L67 52 L13 52 Z" fill={isRed ? "#fee2e2" : "#dbeafe"} stroke="#1e293b" strokeWidth="0.8" />
+
+          {/* Queen Tiara / Crown */}
+          <path d="M26 14 L26 8 L33 12 L40 7 L47 12 L54 8 L54 14 Z" fill="#facc15" stroke="#18181b" strokeWidth="0.9" />
+          <rect x="26" y="14" width="28" height="3.5" fill="#f59e0b" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="40" cy="10.5" r="1.3" fill="#dc2626" />
+          <circle cx="32" cy="12" r="1.1" fill="#2563eb" />
+          <circle cx="48" cy="12" r="1.1" fill="#2563eb" />
+
+          {/* Hair locks */}
+          <path d="M22 18 Q17 28 21 38" stroke="#18181b" strokeWidth="1.2" fill="none" />
+          <path d="M58 18 Q63 28 59 38" stroke="#18181b" strokeWidth="1.2" fill="none" />
+
           {/* Face */}
-          <circle cx="24" cy="25" r="4.5" fill="#fed7aa" stroke={accentColor} strokeWidth="0.8" />
-          {/* Halberd / Axe */}
-          <line x1="14" y1="20" x2="14" y2="48" stroke="#94a3b8" strokeWidth="2" strokeLinecap="round" />
-          <path d="M14 22 L9 26 L14 30 Z" fill="#64748b" />
-          {/* Center Suit Insignia */}
-          <text x="25" y="44" textAnchor="middle" fontSize="13" fill={accentColor} fontWeight="bold" fontFamily="serif">
-            {SUIT_SYMBOLS[suit]}
-          </text>
-        </svg>
-      </div>
-    );
-  }
+          <path d="M27 16 Q40 16 53 16 Q53 34 40 38 Q27 34 27 16 Z" fill="#fde68a" stroke="#1e293b" strokeWidth="0.8" />
+          <line x1="32" y1="20.5" x2="37" y2="20" stroke="#18181b" strokeWidth="0.9" />
+          <line x1="43" y1="20" x2="48" y2="20.5" stroke="#18181b" strokeWidth="0.9" />
+          <circle cx="34.5" cy="23" r="0.9" fill="#18181b" />
+          <circle cx="45.5" cy="23" r="0.9" fill="#18181b" />
+          <path d="M38 31 Q40 33 42 31" stroke="#dc2626" strokeWidth="1.2" fill="none" />
 
-  // Ace pip or numbered pips
-  return null;
+          {/* Royal Gown Neckline & Necklace */}
+          <path d="M22 34 Q40 40 58 34 L64 52 L16 52 Z" fill={isRed ? "#dc2626" : "#1d4ed8"} stroke="#18181b" strokeWidth="0.9" />
+          <path d="M32 33 Q40 37 48 33" stroke="#f59e0b" strokeWidth="1" fill="none" />
+          <circle cx="40" cy="35.5" r="1.3" fill={isRed ? "#2563eb" : "#dc2626"} />
+
+          {/* Bodice */}
+          <rect x="31" y="37" width="18" height="15" fill="#facc15" stroke="#18181b" strokeWidth="0.8" />
+          <path d="M31 37 L49 52 M49 37 L31 52" stroke="#b45309" strokeWidth="0.8" />
+
+          {/* Sleeves */}
+          <path d="M9 39 Q17 33 24 37 L21 52 L9 52 Z" fill={isRed ? "#facc15" : "#fee2e2"} stroke="#18181b" strokeWidth="0.8" />
+          <path d="M71 39 Q63 33 56 37 L59 52 L71 52 Z" fill={isRed ? "#facc15" : "#fee2e2"} stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Scepter / Golden Flower in Hand */}
+          <line x1="14" y1="24" x2="14" y2="46" stroke="#16a34a" strokeWidth="1.3" />
+          <circle cx="14" cy="22" r="3.2" fill="#f59e0b" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="14" cy="22" r="1.2" fill="#dc2626" />
+          <circle cx="14" cy="40" r="2.8" fill="#fde68a" stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Corner Miniature Suit Pip */}
+          <text x="69" y="22" textAnchor="middle" fontSize="11" fill={isRed ? "#dc2626" : "#18181b"} fontWeight="bold" fontFamily="serif">
+            {suitChar}
+          </text>
+        </g>
+      );
+    }
+
+    if (rank === 'J') {
+      return (
+        <g>
+          {/* Jack Feathered Beret */}
+          <path d="M23 16 C23 9 57 9 57 16 L55 21 L25 21 Z" fill={isRed ? "#1d4ed8" : "#dc2626"} stroke="#18181b" strokeWidth="1" />
+          <path d="M23 15 Q13 7 19 2 Q27 5 35 11" fill={isRed ? "#facc15" : "#ffffff"} stroke="#18181b" strokeWidth="0.9" />
+
+          {/* Hair locks */}
+          <path d="M21 20 Q16 28 21 37" stroke="#18181b" strokeWidth="1.2" fill="none" />
+          <path d="M59 20 Q64 28 59 37" stroke="#18181b" strokeWidth="1.2" fill="none" />
+
+          {/* Face */}
+          <path d="M26 17 Q40 17 54 17 Q54 35 40 39 Q26 35 26 17 Z" fill="#fde68a" stroke="#1e293b" strokeWidth="0.8" />
+          <circle cx="34" cy="23" r="1" fill="#18181b" />
+          <circle cx="46" cy="23" r="1" fill="#18181b" />
+          <path d="M33 28.5 Q40 27.5 47 28.5 Q44 30.5 40 29.5 Q36 30.5 33 28.5 Z" fill="#78350f" stroke="#18181b" strokeWidth="0.7" />
+
+          {/* Warrior Collar & Tunic */}
+          <path d="M22 34 L40 39 L58 34 L62 52 L18 52 Z" fill={isRed ? "#dc2626" : "#1e3a8a"} stroke="#18181b" strokeWidth="0.9" />
+          
+          {/* Pauldrons (Shoulder Armor) */}
+          <path d="M9 39 Q17 33 23 37 L21 52 L7 52 Z" fill="#cbd5e1" stroke="#18181b" strokeWidth="0.9" />
+          <path d="M71 39 Q63 33 57 37 L59 52 L73 52 Z" fill="#cbd5e1" stroke="#18181b" strokeWidth="0.9" />
+
+          {/* Heraldic Tunic Chevron */}
+          <path d="M29 37 L51 52 M51 37 L29 52" stroke="#facc15" strokeWidth="1.5" />
+
+          {/* Halberd / Axe weapon */}
+          <line x1="12" y1="4" x2="12" y2="52" stroke="#78350f" strokeWidth="2" />
+          <polygon points="12,2 9,7 15,7" fill="#e2e8f0" stroke="#18181b" strokeWidth="0.8" />
+          <path d="M12 9 Q5 13 8 20 L12 17 Z" fill="#e2e8f0" stroke="#18181b" strokeWidth="0.8" />
+          <circle cx="12" cy="39" r="2.8" fill="#fde68a" stroke="#18181b" strokeWidth="0.8" />
+
+          {/* Corner Miniature Suit Pip */}
+          <text x="69" y="22" textAnchor="middle" fontSize="11" fill={isRed ? "#dc2626" : "#18181b"} fontWeight="bold" fontFamily="serif">
+            {suitChar}
+          </text>
+        </g>
+      );
+    }
+
+    return null;
+  };
+
+  return (
+    <div className="w-full h-full flex items-center justify-center p-0.5 sm:p-1 overflow-hidden select-none">
+      <svg viewBox="0 0 80 104" className="w-full h-full max-h-[72px] sm:max-h-[88px] landscape:max-h-[64px]" fill="none">
+        {/* Inner traditional card border */}
+        <rect x="2" y="2" width="76" height="100" rx="2" stroke="#18181b" strokeWidth="0.8" fill="#fffdfa" />
+
+        {/* Top Half Figure */}
+        <g>
+          {renderHalf()}
+        </g>
+
+        {/* Center Waist Dividing Band */}
+        <line x1="3" y1="52" x2="77" y2="52" stroke="#d97706" strokeWidth="1.8" />
+        <line x1="3" y1="52" x2="77" y2="52" stroke="#18181b" strokeWidth="0.8" strokeDasharray="3 2" />
+
+        {/* Inverted Bottom Half Figure (Exact 180° mathematical mirror rotation) */}
+        <g transform="rotate(180 40 52)">
+          {renderHalf()}
+        </g>
+      </svg>
+    </div>
+  );
 }
 
 export default function CardView({
