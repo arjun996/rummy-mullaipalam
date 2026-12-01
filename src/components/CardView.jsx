@@ -202,7 +202,9 @@ export default function CardView({
   className = ''
 }) {
   // Responsive card dimensions matching classic landscape Indian Rummy proportions
+  const isMini = size === 'mini';
   const sizeClasses = {
+    mini: 'w-[34px] h-[48px] sm:w-[40px] sm:h-[56px]',
     xs: 'w-11 h-16 sm:w-13 sm:h-19',
     sm: 'w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17',
     md: 'w-[58px] h-[84px] sm:w-[70px] sm:h-[100px] landscape:w-[58px] landscape:h-[84px] md:landscape:w-[68px] md:landscape:h-[96px]',
@@ -254,8 +256,8 @@ export default function CardView({
     >
       {isPrinted ? (
         /* PRINTED JOKER CARD: Bold vertical JOKER text on left + Jester art on right (readable even when overlapped!) */
-        <div className="w-full h-full flex items-stretch p-0.5 sm:p-1">
-          <div className="flex flex-col items-center justify-center w-[32%] text-[9px] sm:text-[10px] font-black leading-[1.05] text-purple-800 tracking-tighter select-none">
+        <div className={`w-full h-full flex items-stretch ${isMini ? 'p-[1px]' : 'p-0.5 sm:p-1'}`}>
+          <div className={`flex flex-col items-center justify-center ${isMini ? 'w-[40%] text-[6px] leading-none' : 'w-[32%] text-[9px] sm:text-[10px] leading-[1.05]'} font-black text-purple-800 tracking-tighter select-none`}>
             <span>J</span>
             <span>O</span>
             <span>K</span>
@@ -268,36 +270,38 @@ export default function CardView({
         </div>
       ) : (
         /* STANDARD PLAYING CARD: Giant high-contrast top-left Rank + Suit (100% legible in single-row overlap!) */
-        <div className="w-full h-full relative p-1 sm:p-1.5">
+        <div className={`w-full h-full relative ${isMini ? 'p-0.5' : 'p-1 sm:p-1.5'}`}>
           {/* Left Index Strip (Always visible when cards overlap!) */}
-          <div className={`flex flex-col items-center w-[24px] sm:w-[28px] leading-none ${colorClass}`}>
+          <div className={`flex flex-col items-center ${isMini ? 'w-[14px] sm:w-[16px]' : 'w-[24px] sm:w-[28px]'} leading-none ${colorClass}`}>
             <span className={`font-sans font-black tracking-tighter ${
-              card.rank === '10'
+              isMini
+                ? (card.rank === '10' ? 'text-[10px] sm:text-[11px]' : 'text-[12px] sm:text-[13px]')
+                : card.rank === '10'
                 ? 'text-[17px] sm:text-[21px] landscape:text-[16px] md:landscape:text-[20px] -ml-0.5'
                 : 'text-[20px] sm:text-[25px] landscape:text-[19px] md:landscape:text-[24px]'
             }`}>
               {card.rank}
             </span>
-            <span className="text-[19px] sm:text-[24px] landscape:text-[18px] md:landscape:text-[22px] leading-none -mt-0.5">
+            <span className={`${isMini ? 'text-[11px] sm:text-[13px]' : 'text-[19px] sm:text-[24px] landscape:text-[18px] md:landscape:text-[22px]'} leading-none -mt-0.5`}>
               {suitIcon}
             </span>
 
             {/* Wild Joker Jester Hat directly under suit on left strip */}
             {isWildCard && (
               <div className="mt-0.5 drop-shadow-sm">
-                <WildJokerHat className="w-5 h-4 sm:w-6 sm:h-4.5" />
+                <WildJokerHat className={isMini ? 'w-3 h-2.5' : 'w-5 h-4 sm:w-6 sm:h-4.5'} />
               </div>
             )}
           </div>
 
           {/* Right / Bottom-Right Card Body Art */}
           {isCourt ? (
-            <div className="absolute right-0.5 bottom-0.5 w-[58%] h-[64%] pointer-events-none">
+            <div className={`absolute right-0.5 bottom-0.5 ${isMini ? 'w-[54%] h-[58%]' : 'w-[58%] h-[64%]'} pointer-events-none`}>
               <CourtCardPortrait rank={card.rank} suit={card.suit} />
             </div>
           ) : (
-            <div className={`absolute right-1.5 bottom-1 pointer-events-none opacity-90 leading-none ${colorClass}`}>
-              <span className="text-[26px] sm:text-[34px] landscape:text-[24px] md:landscape:text-[32px] font-serif">
+            <div className={`absolute ${isMini ? 'right-1 bottom-0.5' : 'right-1.5 bottom-1'} pointer-events-none opacity-90 leading-none ${colorClass}`}>
+              <span className={`${isMini ? 'text-[15px] sm:text-[18px]' : 'text-[26px] sm:text-[34px] landscape:text-[24px] md:landscape:text-[32px]'} font-serif`}>
                 {suitIcon}
               </span>
             </div>

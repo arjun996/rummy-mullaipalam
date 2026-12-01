@@ -147,6 +147,33 @@ function getOpponentSeatClass(idx, total) {
   return positions[idx % positions.length];
 }
 
+// Compute directional rotation angle (deg) from center of table toward active player's seat
+// 0deg = Right, 90deg = Down (YOU), 180deg = Left, -90deg = Top
+function getTurnArrowAngle(currentTurnPlayerId, playerId, opponents) {
+  if (!currentTurnPlayerId || currentTurnPlayerId === playerId) {
+    return 90; // Points straight DOWN toward YOU!
+  }
+  const idx = opponents.findIndex(o => o.id === currentTurnPlayerId);
+  if (idx === -1) return 90;
+
+  const total = opponents.length;
+  if (total === 1) return -90;
+  if (total === 2) return idx === 0 ? -138 : -42;
+  if (total === 3) {
+    if (idx === 0) return 180;
+    if (idx === 1) return -90;
+    return 0;
+  }
+  if (total === 4) {
+    if (idx === 0) return 176;
+    if (idx === 1) return -132;
+    if (idx === 2) return -48;
+    return 4;
+  }
+  const angles = [176, -135, -90, -45, 4];
+  return angles[idx % angles.length];
+}
+
 export default function GameTable({
   room,
   playerId,
@@ -571,13 +598,47 @@ export default function GameTable({
     setNewlyDrawnCardId(null);
   };
 
-  // Auto Sort
+  // Auto Set (Smart optimal arrangement: extracts 1st Life, 2nd Life, Sets minimizing points!)
   const handleAutoGroup = () => {
     if (!me?.hand) return;
     const sortedGroups = autoGroupCards(me.hand, room?.wildJoker);
+    const evalAfter = calculateHandScore(sortedGroups, room?.wildJoker);
+    const validMeldCount = evalAfter.groupEvals.filter(g => g.type !== 'invalid' && g.type !== 'empty').length;
+
     playDrawSound();
-    vibrateMobile(22);
+    vibrateMobile(24);
     onUpdateGroups(sortedGroups);
+    setSelectedCardIds([]);
+
+    if (evalAfter.isValidDeclare) {
+      showToast('success', '🏆 Auto Set: Rummy Ready! (0 pts) — Show ചെയ്യാം!');
+    } else if (validMeldCount > 0) {
+      showToast('success', `✨ Auto Set: ${validMeldCount} സെറ്റ് ക്രമീകരിച്ചു (${evalAfter.points} pts)`);
+    } else {
+      showToast('success', `✨ കാർഡുകൾ സ്യൂട്ട് അനുസരിച്ച് ക്രമീകരിച്ചു (${evalAfter.points} pts)`);
+    }
+  };
+
+  // Classic Suit Sort (Groups cards cleanly by Suit & Rank without breaking them into melds)
+  const handleSuitSort = () => {
+    if (!me?.hand) return;
+    const suitOrder = ['S', 'H', 'C', 'D', 'PJ'];
+    const buckets = { S: [], H: [], C: [], D: [], PJ: [] };
+    for (const c of me.hand) {
+      const key = c.isPrintedJoker ? 'PJ' : (c.suit || 'S');
+      if (!buckets[key]) buckets[key] = [];
+      buckets[key].push(c);
+    }
+    const groups = [];
+    for (const s of suitOrder) {
+      if (buckets[s].length > 0) {
+        buckets[s].sort((a, b) => (RANK_ORDER[a.rank] || 0) - (RANK_ORDER[b.rank] || 0));
+        groups.push(buckets[s]);
+      }
+    }
+    playDrawSound();
+    vibrateMobile(18);
+    onUpdateGroups(groups);
     setSelectedCardIds([]);
   };
 
@@ -1110,30 +1171,56 @@ export default function GameTable({
                     </div>
                   )}
                 </div>
-
-                {/* Classic Green Pointer Arrow */}
-                <div
-                  className={`w-0 h-0 border-y-[8px] border-y-transparent border-l-[12px] transition-opacity ${
-                    isMyTurn
-                      ? 'border-l-lime-400 drop-shadow-[0_0_8px_rgba(163,230,53,0.9)] animate-pulse opacity-100'
-                      : 'border-l-lime-400/35 opacity-60'
-                  }`}
-                />
               </div>
             </div>
+
+            {/* DYNAMIC ROTATING TURN POINTER ARROW (Points directly toward whichever player's turn it is!) */}
+            {room?.state === 'playing' && (
+              <div
+                className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center justify-center pointer-events-none"
+                title="Active Player Turn Direction"
+              >
+                <div
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-lime-400/50 shadow-[0_0_16px_rgba(163,230,53,0.45)] flex items-center justify-center transition-transform duration-500 ease-out"
+                  style={{
+                    transform: `rotate(${getTurnArrowAngle(room?.currentTurnPlayerId, playerId, opponents)}deg)`
+                  }}
+                >
+                  <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6 text-lime-400 drop-shadow-[0_0_8px_rgba(163,230,53,0.95)]" fill="currentColor">
+                    <path d="M4 10h10V6l7 6-7 6v-4H4z" />
+                  </svg>
+                </div>
+              </div>
+            )}
           </div>
         </div>
 
-        {/* FLOATING RIGHT-BOTTOM QUICK SORT BUTTON (Cleanly lowered away from right opponent!) */}
-        <button
-          type="button"
-          onClick={handleAutoGroup}
-          className="absolute right-2 sm:right-4 bottom-1 sm:bottom-2 z-30 flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-400/45 shadow-xl active:scale-95 transition-all cursor-pointer"
-          title="Auto Sort Cards (കാർഡുകൾ ക്രമീകരിക്കുക)"
-        >
-          <RotateCcw className="w-4 h-4 text-emerald-400" />
-          <span className="text-[8px] sm:text-[9px] font-black tracking-wide text-white uppercase mt-0.5">SORT</span>
-        </button>
+        {/* FLOATING RIGHT-BOTTOM AUTO SET & SUIT SORT BUTTONS (Cleanly lowered away from right opponent!) */}
+        <div className="absolute right-2 sm:right-4 bottom-1 sm:bottom-2 z-30 flex flex-col gap-1.5">
+          <button
+            type="button"
+            onClick={handleAutoGroup}
+            className="flex flex-col items-center justify-center w-12 h-11 sm:w-14 sm:h-12 rounded-xl bg-gradient-to-b from-emerald-600/95 to-emerald-800/95 hover:from-emerald-500 hover:to-emerald-700 border border-emerald-300/70 shadow-xl active:scale-95 transition-all cursor-pointer"
+            title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
+          >
+            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
+            <span className="text-[8px] sm:text-[9px] font-black tracking-tight text-white uppercase mt-0.5 leading-none">
+              Auto Set
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSuitSort}
+            className="flex flex-col items-center justify-center w-12 h-9 sm:w-14 sm:h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
+            title="Suit Sort: സ്യൂട്ട് അനുസരിച്ച് ക്രമീകരിക്കുക"
+          >
+            <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-300" />
+            <span className="text-[7.5px] sm:text-[8.5px] font-black tracking-wide text-slate-200 uppercase mt-0.5 leading-none">
+              Sort
+            </span>
+          </button>
+        </div>
       </div>
 
       {/* ================================================================
@@ -1743,7 +1830,7 @@ export default function GameTable({
                   const initialScore = newPlayerScoreMode === 'max' ? maxScore : newPlayerCustomScore;
                   if (onAddMidGamePlayer) {
                     onAddMidGamePlayer({
-                      name: newPlayerName || `Player ${(room?.players?.length || 0) + 1}`,
+                      name: newPlayerName.trim() || (newPlayerIsBot ? '' : `Player ${(room?.players?.length || 0) + 1}`),
                       isBot: newPlayerIsBot,
                       initialScore
                     });
@@ -1761,57 +1848,151 @@ export default function GameTable({
       )}
 
       {(room?.state === 'declared' || room?.state === 'round_ended' || room?.state === 'match_ended') && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
-          <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-amber-950/40 to-slate-900 border-2 border-amber-400/90 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[90vh]">
-            <div className="text-center py-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
-                <Sparkles className="w-4 h-4 text-amber-400" />
-                റൗണ്ട് വിജയം (Round Victory)
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-3 bg-black/88 backdrop-blur-md">
+          <div className="w-full max-w-2xl bg-gradient-to-b from-slate-900 via-[#220a14] to-slate-950 border-2 border-amber-400/90 rounded-3xl p-3.5 sm:p-5 shadow-2xl flex flex-col max-h-[94vh]">
+            {/* Header with Winner Announcement + Round Wild Joker */}
+            <div className="flex items-center justify-between gap-3 pb-2.5 border-b border-white/10">
+              <div className="text-left min-w-0">
+                <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-[10px] font-black uppercase tracking-wider mb-1">
+                  <Sparkles className="w-3 h-3 text-amber-400" />
+                  {room.state === 'match_ended' ? '🎉 മാച്ച് ചാമ്പ്യൻ' : `റൗണ്ട് ${room.roundNumber} ഫലം`}
+                </div>
+                <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 tracking-tight leading-tight">
+                  🔥 അപ്പേട്ടൻ കീ! — 🏆 {room.players.find(p => p.id === room.declaredBy)?.name || 'Winner'} ജയിച്ചു!
+                </div>
               </div>
-              <div className="text-3xl sm:text-4xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 tracking-tight animate-bounce drop-shadow-md">
-                🔥 അപ്പേട്ടൻ കീ! 🔥
-              </div>
-              <h2 className="text-base sm:text-lg font-black text-white mt-1">
-                🏆 {room.players.find(p => p.id === room.declaredBy)?.name || 'Winner'} ജയിച്ചു! (Rummy Show)
-              </h2>
-              <p className="text-xs text-amber-300/90 font-medium mt-0.5">
-                {room.state === 'match_ended' ? '🎉 മാച്ച് ചാമ്പ്യൻ! (Match Champion)' : `റൗണ്ട് ${room.roundNumber} ഫലം (Results)`}
-              </p>
+
+              {/* Show Round Wild Joker so everyone can verify every player's sets */}
+              {room?.wildJoker && (
+                <div className="flex flex-col items-center flex-shrink-0">
+                  <CardView card={room.wildJoker} isJoker={true} disabled={true} size="mini" />
+                  <span className="text-[8px] font-black text-amber-300 uppercase mt-0.5">Wild Joker</span>
+                </div>
+              )}
             </div>
 
-            <div className="flex-1 overflow-y-auto space-y-2 my-3">
-              {room.players.map(p => {
-                const isWinner = p.id === room.declaredBy;
-                return (
-                  <div
-                    key={p.id}
-                    className={`p-2.5 rounded-xl border flex items-center justify-between ${
-                      isWinner
-                        ? 'bg-emerald-950/40 border-emerald-500/70 text-emerald-200'
-                        : 'bg-slate-800/60 border-slate-700 text-slate-300'
-                    }`}
-                  >
-                    <div>
-                      <div className="font-bold text-xs flex items-center gap-1.5">
-                        {p.name}
-                        {isWinner && <span className="text-[10px] px-1 bg-emerald-600 text-white rounded font-bold">WINNER</span>}
-                        {p.status === 'dropped' && <span className="text-[10px] px-1 bg-amber-900 text-amber-300 rounded font-bold">DROPPED</span>}
+            {/* ALL PLAYERS' REVEALED CARD SETS RIGHT BESIDE / UNDER THEIR NAME */}
+            <div className="flex-1 overflow-y-auto space-y-2.5 my-2.5 pr-0.5">
+              {[...room.players]
+                .sort((a, b) => (a.id === room.declaredBy ? -1 : b.id === room.declaredBy ? 1 : (a.roundPoints || 0) - (b.roundPoints || 0)))
+                .map(p => {
+                  const isWinner = p.id === room.declaredBy;
+                  const nonEmptyGroups = (p.groups || []).filter(g => Array.isArray(g) && g.length > 0);
+                  const displayGroups = nonEmptyGroups.length > 0
+                    ? nonEmptyGroups
+                    : (p.hand && p.hand.length > 0 ? autoGroupCards(p.hand, room?.wildJoker) : []);
+                  const pEval = calculateHandScore(displayGroups, room?.wildJoker);
+
+                  let pureCounter = 0;
+                  let secondDone = false;
+
+                  return (
+                    <div
+                      key={p.id}
+                      className={`p-2.5 rounded-2xl border flex flex-col sm:flex-row sm:items-center gap-2.5 ${
+                        isWinner
+                          ? 'bg-emerald-950/50 border-emerald-400/80 shadow-[0_0_16px_rgba(16,185,129,0.2)]'
+                          : 'bg-slate-900/80 border-slate-700/80'
+                      }`}
+                    >
+                      {/* Player Name & Points Column */}
+                      <div className="flex sm:flex-col items-center sm:items-start justify-between sm:justify-center gap-1 sm:w-[130px] flex-shrink-0">
+                        <div>
+                          <div className="font-black text-xs sm:text-sm text-white flex items-center gap-1.5 flex-wrap">
+                            <span className="truncate max-w-[110px]">{p.name}</span>
+                            {isWinner && (
+                              <span className="text-[9px] px-1.5 py-0.5 bg-emerald-500 text-slate-950 rounded font-black">
+                                WINNER
+                              </span>
+                            )}
+                            {p.status === 'dropped' && (
+                              <span className="text-[9px] px-1.5 py-0.5 bg-amber-900 text-amber-200 rounded font-bold">
+                                DROPPED
+                              </span>
+                            )}
+                            {p.status === 'eliminated' && (
+                              <span className="text-[9px] px-1.5 py-0.5 bg-rose-900 text-rose-200 rounded font-bold">
+                                OUT
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[10px] text-slate-400 mt-0.5">
+                            Total: <span className="font-bold text-slate-200">{p.score} pts</span>
+                          </div>
+                        </div>
+                        <div
+                          className={`text-xs sm:text-sm font-mono font-black px-2 py-0.5 rounded-lg ${
+                            isWinner
+                              ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40'
+                              : 'bg-rose-950/70 text-rose-300 border border-rose-500/30'
+                          }`}
+                        >
+                          +{p.roundPoints} pts
+                        </div>
                       </div>
-                      <div className="text-[10px] text-slate-400">
-                        Total Score: <span className="font-bold text-slate-200">{p.score} pts</span>
+
+                      {/* Player's Card Sets Row right next to their name! */}
+                      <div className="flex-1 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                        {displayGroups.length > 0 ? (
+                          <div className="flex items-end gap-2 min-w-max py-0.5">
+                            {displayGroups.map((grp, gIdx) => {
+                              const gType = pEval.groupEvals?.[gIdx]?.type || evaluateGroup(grp, room?.wildJoker);
+                              let gLabel = 'Deadwood';
+                              let barClass = 'bg-rose-950/90 text-rose-200 border border-rose-500/40';
+
+                              if (gType === 'pure_seq') {
+                                pureCounter += 1;
+                                if (pureCounter === 1) gLabel = '1st Life';
+                                else if (!secondDone) { secondDone = true; gLabel = '2nd Life'; }
+                                else gLabel = 'Pure Seq';
+                                barClass = 'bg-emerald-600 text-white';
+                              } else if (gType === 'impure_seq') {
+                                if (pEval.hasPure && !secondDone) {
+                                  secondDone = true;
+                                  gLabel = '2nd Life';
+                                  barClass = 'bg-emerald-600 text-white';
+                                } else {
+                                  gLabel = 'Impure Seq';
+                                  barClass = pEval.hasPure ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white';
+                                }
+                              } else if (gType === 'set') {
+                                gLabel = 'Set';
+                                barClass = (pEval.hasPure && pEval.hasSecond) ? 'bg-emerald-600 text-white' : 'bg-amber-600 text-white';
+                              }
+
+                              return (
+                                <div key={gIdx} className="flex flex-col items-center flex-shrink-0">
+                                  <div className="flex items-end -space-x-[14px] sm:-space-x-[16px]">
+                                    {grp.map((card) => (
+                                      <div key={card.id} className="relative flex-shrink-0">
+                                        <CardView
+                                          card={card}
+                                          isJoker={isCardJoker(card, room?.wildJoker)}
+                                          disabled={true}
+                                          size="mini"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                  <div className={`w-full text-center px-1.5 py-[1px] mt-[-2px] rounded-b text-[8px] font-black whitespace-nowrap z-10 ${barClass}`}>
+                                    {gLabel}
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          <div className="text-[11px] text-slate-400 italic py-2">
+                            {p.status === 'dropped' ? 'Dropped round' : 'No cards'}
+                          </div>
+                        )}
                       </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-xs font-mono font-black">
-                        +{p.roundPoints} <span className="text-[9px] font-normal text-slate-400">pts</span>
-                      </div>
-                    </div>
-                  </div>
-                );
-              })}
+                  );
+                })}
             </div>
 
-            <div className="pt-3 border-t border-slate-800 flex gap-2">
+            <div className="pt-2.5 border-t border-slate-800 flex gap-2">
               <button
                 type="button"
                 onClick={onOpenScoreboard}
