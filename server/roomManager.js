@@ -1,4 +1,4 @@
-import { createShoe, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, evaluateGroup, autoGroupCards, reshuffleDiscardPileIntoDeck } from './rummyEngine.js';
+import { createShoe, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, evaluateGroup, autoGroupCards, reshuffleDiscardPileIntoDeck, pickRandomBotNames } from './rummyEngine.js';
 
 // In-memory room storage. Cleared automatically when room is closed or match ends.
 const rooms = new Map();
@@ -19,6 +19,7 @@ export function createRoom({ hostId, hostName, settings }) {
       deckCount: Number(settings?.deckCount ?? 2), // 1, 2, 3 or 4 decks
       turnTimeout: Number(settings?.turnTimeout ?? 30), // Turn timer in seconds (default 30s)
       maxLives: Number(settings?.maxLives ?? 5), // Max lives / missed turns (default 5 lives)
+      botDifficulty: settings?.botDifficulty || 'medium', // 'easy' | 'medium' | 'pro'
     },
     players: [
       {
@@ -714,9 +715,13 @@ export function addMidGamePlayer({ roomCode, name, isBot = false, initialScore =
   if (!room) return { error: 'Room not found' };
 
   const newId = `player_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
+  const existingNames = room.players.map(p => p.name);
+  const resolvedName = (name && name.trim())
+    ? name.trim()
+    : (isBot ? pickRandomBotNames(1, existingNames)[0] : `Player ${room.players.length + 1}`);
   const newPlayer = {
     id: newId,
-    name: name || `Player ${room.players.length + 1}`,
+    name: resolvedName,
     socketId: null,
     isHost: false,
     isReady: true,

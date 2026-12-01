@@ -159,6 +159,7 @@ export default function App() {
     deckCount: 2, // 2 decks (default), 3 decks, etc.
     turnTimeout: 30, // 30 seconds default
     maxLives: 5, // 5 lives default
+    botDifficulty: 'medium', // 'easy' | 'medium' | 'pro'
   });
 
   // Save player name to local storage
@@ -558,24 +559,55 @@ export default function App() {
               </div>
             </div>
 
-            {/* Offline Solo Practice vs Bots */}
-            <button
-              onClick={() => setMode('offline')}
-              className="w-full py-3.5 px-4 rounded-2xl bg-slate-900 hover:bg-slate-850 border border-slate-800 text-slate-200 font-bold text-xs shadow-md active:scale-95 transition-all flex items-center justify-between"
-            >
-              <div className="flex items-center gap-3">
-                <div className="w-9 h-9 rounded-xl bg-indigo-950 text-indigo-400 border border-indigo-800/50 flex items-center justify-center">
-                  <Gamepad2 className="w-5 h-5" />
+            {/* Offline Solo Practice vs Bots (with Easy / Medium / Pro Level Selector!) */}
+            <div className="p-3.5 rounded-2xl bg-slate-900 border border-slate-800 shadow-lg space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-9 h-9 rounded-xl bg-indigo-950 text-indigo-400 border border-indigo-800/50 flex items-center justify-center flex-shrink-0">
+                    <Gamepad2 className="w-5 h-5" />
+                  </div>
+                  <div className="text-left">
+                    <div className="text-xs font-bold text-slate-100">Play Offline vs AI Bots</div>
+                    <div className="text-[10px] text-slate-400">ബോട്ട് ലെവൽ തിരഞ്ഞെടുത്ത് കളിക്കാം</div>
+                  </div>
                 </div>
-                <div className="text-left">
-                  <div className="text-xs font-bold text-slate-100">Play Offline vs AI Bots</div>
-                  <div className="text-[10px] text-slate-400">ഇന്റർനെറ്റ് ഇല്ലാതെ ഒറ്റക്ക് കളിക്കാം</div>
-                </div>
+                <button
+                  type="button"
+                  onClick={() => setMode('offline')}
+                  className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center gap-1"
+                >
+                  <Play className="w-3.5 h-3.5 fill-current" />
+                  <span>Play</span>
+                </button>
               </div>
-              <span className="text-[10px] px-2 py-0.5 rounded bg-indigo-900/60 text-indigo-300 font-bold">
-                Solo
-              </span>
-            </button>
+
+              {/* Bot Difficulty Selector Pills */}
+              <div className="grid grid-cols-3 gap-1.5">
+                {[
+                  { id: 'easy', label: 'Easy', desc: 'തുടക്കക്കാർക്ക്' },
+                  { id: 'medium', label: 'Medium', desc: 'സാധാരണ' },
+                  { id: 'pro', label: 'Pro 🔥', desc: 'കടുത്ത കളി' }
+                ].map(lvl => (
+                  <button
+                    key={lvl.id}
+                    type="button"
+                    onClick={() => setHostSettings({ ...hostSettings, botDifficulty: lvl.id })}
+                    className={`py-1.5 px-2 rounded-xl border text-center transition-all cursor-pointer active:scale-95 ${
+                      hostSettings.botDifficulty === lvl.id
+                        ? lvl.id === 'pro'
+                          ? 'bg-rose-950/90 border-rose-400 text-rose-200 ring-1 ring-rose-400/50'
+                          : lvl.id === 'medium'
+                          ? 'bg-amber-950/90 border-amber-400 text-amber-200 ring-1 ring-amber-400/50'
+                          : 'bg-emerald-950/90 border-emerald-400 text-emerald-200 ring-1 ring-emerald-400/50'
+                        : 'bg-slate-950 border-slate-800 text-slate-400 hover:border-slate-700'
+                    }`}
+                  >
+                    <div className="text-[11px] font-black leading-tight">{lvl.label}</div>
+                    <div className="text-[9px] opacity-80">{lvl.desc}</div>
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
 
           {/* Footer Info */}
@@ -815,6 +847,33 @@ export default function App() {
                   >
                     1 Deck (53 cards)
                   </button>
+                </div>
+              </div>
+
+              {/* 7. AI Bot Level (ബോട്ടുകളുടെ ലെവൽ) */}
+              <div>
+                <label className="font-bold text-slate-300 block mb-1">
+                  🤖 AI Bot Difficulty (ബോട്ട് ലെവൽ)
+                </label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    { id: 'easy', label: 'Easy' },
+                    { id: 'medium', label: 'Medium' },
+                    { id: 'pro', label: 'Pro 🔥' }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => setHostSettings({ ...hostSettings, botDifficulty: lvl.id })}
+                      className={`p-2 rounded-xl border text-center font-bold text-xs cursor-pointer ${
+                        hostSettings.botDifficulty === lvl.id
+                          ? 'bg-indigo-950 border-indigo-400 text-indigo-200 ring-1 ring-indigo-400/50'
+                          : 'bg-slate-950 border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
                 </div>
               </div>
 

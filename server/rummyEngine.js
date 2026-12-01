@@ -671,3 +671,193 @@ export function autoGroupCards(cards, wildJoker) {
 
   return resultGroups;
 }
+
+// =========================================================================
+// RANDOM MALAYALAM BOT NAMES & SMART EASY / MEDIUM / PRO RUMMY BOT AI
+// =========================================================================
+export const MALAYALAM_BOT_NAMES = [
+  'അനന്ദ പത്മനാഭൻ',
+  'അച്ചു',
+  'കുഞ്ഞുട്ടൻ',
+  'ശ്രീക്കുട്ടൻ',
+  'സുജിത്',
+  'അപ്പ',
+  'അപ്പു',
+  'കുട്ടൻ',
+  'അബ്ബാസ്',
+  'തൈക്കുണ്ട്',
+  'പൊറസ്',
+  'പിട്ട്ലൻ'
+];
+
+export function pickRandomBotNames(count = 3, excludeNames = []) {
+  const excluded = new Set(excludeNames.map(n => String(n || '').trim()));
+  let pool = MALAYALAM_BOT_NAMES.filter(name => !excluded.has(name));
+  if (pool.length < count) {
+    pool = [...MALAYALAM_BOT_NAMES];
+  }
+  for (let i = pool.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [pool[i], pool[j]] = [pool[j], pool[i]];
+  }
+  return pool.slice(0, count);
+}
+
+function computeNearMeldBonus(groups, wildJoker) {
+  let bonus = 0;
+  const evalRes = calculateHandScore(groups, wildJoker);
+  const leftovers = [];
+  for (const ge of evalRes.groupEvals) {
+    if (ge.type === 'invalid') {
+      leftovers.push(...ge.group);
+    }
+  }
+  const nonJokers = leftovers.filter(c => !isCardJoker(c, wildJoker));
+  for (let i = 0; i < nonJokers.length; i++) {
+    for (let j = i + 1; j < nonJokers.length; j++) {
+      const a = nonJokers[i];
+      const b = nonJokers[j];
+      if (a.suit === b.suit) {
+        const ra = RANK_ORDER[a.rank] || 0;
+        const rb = RANK_ORDER[b.rank] || 0;
+        const diff = Math.abs(ra - rb);
+        const highDiff = (a.rank === 'A' || b.rank === 'A')
+          ? Math.abs((a.rank === 'A' ? 14 : ra) - (b.rank === 'A' ? 14 : rb))
+          : diff;
+        const bestDiff = Math.min(diff, highDiff);
+        if (bestDiff === 1) bonus += 16;
+        else if (bestDiff === 2) bonus += 8;
+      } else if (a.rank === b.rank) {
+        bonus += 10;
+      }
+    }
+  }
+  return bonus;
+}
+
+function scoreBotHand13(hand13, wildJoker, difficulty = 'medium') {
+  const groups = autoGroupCards(hand13, wildJoker);
+  const evalRes = calculateHandScore(groups, wildJoker);
+  if (evalRes.isValidDeclare) {
+    return { cost: -100000, groups, evalRes };
+  }
+
+  let cost = evalRes.points * 12;
+  if (evalRes.hasPure) cost -= 260;
+  if (evalRes.hasSecond) cost -= 160;
+  const validMeldCards = evalRes.groupEvals
+    .filter(ge => ge.type !== 'invalid' && ge.type !== 'empty')
+    .reduce((sum, ge) => sum + ge.group.length, 0);
+  cost -= validMeldCards * 14;
+
+  if (difficulty === 'pro') {
+    cost -= computeNearMeldBonus(groups, wildJoker);
+  }
+
+  return { cost, groups, evalRes };
+}
+
+export function chooseBotDrawSource(hand13, topDiscard, wildJoker, difficulty = 'medium') {
+  if (!topDiscard) return 'deck';
+
+  const isTopJoker = isCardJoker(topDiscard, wildJoker);
+  if (difficulty === 'easy') {
+    if (isTopJoker && Math.random() < 0.6) return 'discard';
+    return Math.random() < 0.12 ? 'discard' : 'deck';
+  }
+
+  if (isTopJoker) return 'discard';
+
+  const current = scoreBotHand13(hand13, wildJoker, difficulty);
+  const hand14 = [...hand13, topDiscard];
+
+  let bestWithTop = null;
+  for (let i = 0; i < hand13.length; i++) {
+    const candidate13 = hand14.filter((_, idx) => idx !== i);
+    const scored = scoreBotHand13(candidate13, wildJoker, difficulty);
+    if (!bestWithTop || scored.cost < bestWithTop.cost) {
+      bestWithTop = scored;
+    }
+  }
+
+  if (!bestWithTop) return 'deck';
+  if (bestWithTop.evalRes.isValidDeclare) return 'discard';
+
+  const improvement = current.cost - bestWithTop.cost;
+  if (difficulty === 'pro') {
+    if (!current.evalRes.hasPure && bestWithTop.evalRes.hasPure) return 'discard';
+    if (!current.evalRes.hasSecond && bestWithTop.evalRes.hasSecond) return 'discard';
+    return improvement >= 28 ? 'discard' : 'deck';
+  }
+
+  return improvement >= 65 ? 'discard' : 'deck';
+}
+
+export function chooseBotActionAfterDraw(hand14, wildJoker, difficulty = 'medium') {
+  if (!hand14 || hand14.length === 0) {
+    return { shouldDeclare: false, discardCard: null, bestGroups: [] };
+  }
+
+  for (let i = 0; i < hand14.length; i++) {
+    const remaining13 = hand14.filter((_, idx) => idx !== i);
+    const groups13 = autoGroupCards(remaining13, wildJoker);
+    const eval13 = calculateHandScore(groups13, wildJoker);
+    if (eval13.isValidDeclare) {
+      return {
+        shouldDeclare: true,
+        discardCard: hand14[i],
+        bestGroups: groups13
+      };
+    }
+  }
+
+  if (difficulty === 'easy') {
+    const grouped14 = autoGroupCards(hand14, wildJoker);
+    const eval14 = calculateHandScore(grouped14, wildJoker);
+    const leftovers = eval14.groupEvals
+      .filter(ge => ge.type === 'invalid')
+      .flatMap(ge => ge.group)
+      .filter(c => !isCardJoker(c, wildJoker));
+
+    const pool = leftovers.length > 0
+      ? leftovers
+      : hand14.filter(c => !isCardJoker(c, wildJoker));
+
+    const finalPool = pool.length > 0 ? pool : hand14;
+    let discardCard;
+    if (Math.random() < 0.55) {
+      discardCard = [...finalPool].sort((a, b) => (RANK_VALUES[b.rank] || 0) - (RANK_VALUES[a.rank] || 0))[0];
+    } else {
+      discardCard = finalPool[Math.floor(Math.random() * finalPool.length)];
+    }
+    const rem13 = hand14.filter(c => c.id !== discardCard.id);
+    return {
+      shouldDeclare: false,
+      discardCard,
+      bestGroups: autoGroupCards(rem13, wildJoker)
+    };
+  }
+
+  let bestChoice = null;
+  for (let i = 0; i < hand14.length; i++) {
+    const cand = hand14[i];
+    const isJ = isCardJoker(cand, wildJoker);
+    const remaining13 = hand14.filter((_, idx) => idx !== i);
+    const scored = scoreBotHand13(remaining13, wildJoker, difficulty);
+
+    const adjustedCost = scored.cost + (isJ ? 5000 : 0) - (RANK_VALUES[cand.rank] || 0) * 0.5;
+    if (!bestChoice || adjustedCost < bestChoice.adjustedCost) {
+      bestChoice = {
+        adjustedCost,
+        discardCard: cand,
+        bestGroups: scored.groups
+      };
+    }
+  }
+
+  return {
+    shouldDeclare: false,
+    discardCard: bestChoice?.discardCard || hand14[0],
+    bestGroups: bestChoice?.bestGroups || autoGroupCards(hand14.slice(1), wildJoker)
+  };
+}

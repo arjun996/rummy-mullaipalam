@@ -9,7 +9,10 @@ import {
   isPureSequence,
   evaluateGroup,
   autoGroupCards,
-  reshuffleDiscardPileIntoDeck
+  reshuffleDiscardPileIntoDeck,
+  pickRandomBotNames,
+  chooseBotDrawSource,
+  chooseBotActionAfterDraw
 } from '../utils/rummyEngine';
 import {
   playDrawSound,
@@ -24,6 +27,7 @@ import {
 export default function OfflineGame({ onExit, initialSettings, playerName }) {
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [showScoreboard, setShowScoreboard] = useState(false);
+  const [isPaused, setIsPaused] = useState(false);
 
   const [room, setRoom] = useState(() => {
     const settings = {
@@ -33,6 +37,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       maxPoints: Number(initialSettings?.maxPoints ?? 101),
       maxPlayers: Number(initialSettings?.maxPlayers ?? 4),
       deckCount: Number(initialSettings?.deckCount ?? 2),
+      botDifficulty: initialSettings?.botDifficulty || 'medium', // 'easy' | 'medium' | 'pro'
     };
 
     const shoe = createShoe(settings.deckCount);
@@ -59,7 +64,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       humanPlayer.hasUnlockedJoker = true;
     }
 
-    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullayi AI'];
+    const botNames = pickRandomBotNames(3, [playerName || 'You']);
     const botPlayers = botNames.map((bName, idx) => {
       const bHand = shoe.splice(0, 13);
       return {
@@ -102,8 +107,9 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
   const me = room.players.find(p => p.id === 'player_me');
 
-  // Bot Turn Automation (Ensuring human player 'player_me' is NEVER auto-played)
+  // Bot Turn Automation (Smart Easy / Medium / Pro AI + Pause support!)
   useEffect(() => {
+    if (isPaused) return;
     if (room.state !== 'playing') return;
     if (room.currentTurnPlayerId === 'player_me') return; // NEVER automate human player!
 
@@ -112,57 +118,74 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
     if (!botPlayer || botPlayer.status !== 'active') return;
 
     let isCancelled = false;
+    let timer2 = null;
 
-    // 1. Bot Draw Phase
+    // 1. Smart Bot Draw Phase (only if still in draw phase)
     const timer1 = setTimeout(() => {
       if (isCancelled) return;
       setRoom(prev => {
-        if (prev.currentTurnPlayerId !== targetBotId) return prev;
-        const next = { ...prev };
+        if (prev.state !== 'playing' || prev.currentTurnPlayerId !== targetBotId) return prev;
+        const next = { ...prev, players: prev.players.map(p => ({ ...p, hand: [...p.hand] })) };
         const activeBot = next.players.find(p => p.id === targetBotId && p.isBot);
         if (!activeBot || activeBot.status !== 'active') return prev;
 
-        let drawn = null;
-        if (next.deck.length > 0) {
-          drawn = next.deck.pop();
-        } else if (next.discardPile.length > 1) {
-          // Deck empty! Reshuffle discard pile into new deck
-          const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
-          next.deck = reshuffled.newDeck;
-          next.discardPile = reshuffled.newDiscardPile;
-          next.topDiscard = reshuffled.topDiscard;
-          drawn = next.deck.pop();
-        } else {
-          // Fallback fresh shoe
-          const extraShoe = createShoe(next.settings?.deckCount || 2);
-          next.deck = extraShoe;
-          drawn = next.deck.pop();
-        }
+        if (next.turnPhase === 'draw' && activeBot.hand.length === 13) {
+          const difficulty = next.settings?.botDifficulty || 'medium';
+          const topDisc = next.discardPile[next.discardPile.length - 1] || null;
+          const drawSource = chooseBotDrawSource(activeBot.hand, topDisc, next.wildJoker, difficulty);
 
-        if (drawn) {
-          activeBot.hand.push(drawn);
-          activeBot.groups = autoGroupCards(activeBot.hand, next.wildJoker);
-          next.turnPhase = 'discard';
-          next.deckCount = next.deck.length;
+          let drawn = null;
+          if (drawSource === 'discard' && next.discardPile.length > 0) {
+            next.discardPile = [...next.discardPile];
+            drawn = next.discardPile.pop();
+            next.topDiscard = next.discardPile[next.discardPile.length - 1] || null;
+          } else {
+            next.deck = [...next.deck];
+            if (next.deck.length > 0) {
+              drawn = next.deck.pop();
+            } else if (next.discardPile.length > 1) {
+              const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
+              next.deck = reshuffled.newDeck;
+              next.discardPile = reshuffled.newDiscardPile;
+              next.topDiscard = reshuffled.topDiscard;
+              drawn = next.deck.pop();
+            } else {
+              next.deck = createShoe(next.settings?.deckCount || 2);
+              drawn = next.deck.pop();
+            }
+          }
+
+          if (drawn) {
+            activeBot.hand.push(drawn);
+            activeBot.groups = autoGroupCards(activeBot.hand, next.wildJoker);
+            next.turnPhase = 'discard';
+            next.deckCount = next.deck.length;
+          }
         }
         return next;
       });
 
-      // 2. Bot Discard or Declare Phase
-      const timer2 = setTimeout(() => {
+      // 2. Smart Bot Discard or Declare Phase
+      timer2 = setTimeout(() => {
         if (isCancelled) return;
         setRoom(prev => {
-          if (prev.currentTurnPlayerId !== targetBotId) return prev;
-          const next = { ...prev };
+          if (prev.state !== 'playing' || prev.currentTurnPlayerId !== targetBotId) return prev;
+          const next = { ...prev, players: prev.players.map(p => ({ ...p, hand: [...p.hand] })) };
           const activeBot = next.players.find(p => p.id === targetBotId && p.isBot);
           if (!activeBot || activeBot.status !== 'active') return prev;
 
-          // Check if Bot can declare
-          activeBot.groups = autoGroupCards(activeBot.hand, next.wildJoker);
-          const evalScore = calculateHandScore(activeBot.groups, next.wildJoker);
+          const difficulty = next.settings?.botDifficulty || 'medium';
+          const decision = chooseBotActionAfterDraw(activeBot.hand, next.wildJoker, difficulty);
 
-          if (evalScore.isValidDeclare) {
-            // Bot declares! Move to show_review so player can rearrange hand to reduce points
+          if (decision.shouldDeclare && decision.discardCard) {
+            // Bot WINS & Declares! Remove the 14th finish card onto discard pile and trigger show_review
+            const finishIdx = activeBot.hand.findIndex(c => c.id === decision.discardCard.id);
+            if (finishIdx !== -1) {
+              const [finishCard] = activeBot.hand.splice(finishIdx, 1);
+              next.discardPile = [...next.discardPile, finishCard];
+              next.topDiscard = finishCard;
+            }
+            activeBot.groups = decision.bestGroups;
             activeBot.roundPoints = 0;
             next.state = 'show_review';
             next.declaredBy = activeBot.id;
@@ -170,26 +193,14 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
             return next;
           }
 
-          // Discard highest point non-joker card
-          let discardCard = activeBot.hand[0];
-          let maxVal = -1;
-          for (const c of activeBot.hand) {
-            if (c.rank !== next.wildJoker?.rank && !c.isPrintedJoker) {
-              const val = c.rank === 'A' || c.rank === 'K' || c.rank === 'Q' || c.rank === 'J' ? 10 : parseInt(c.rank) || 5;
-              if (val > maxVal) {
-                maxVal = val;
-                discardCard = c;
-              }
-            }
-          }
-
+          const discardCard = decision.discardCard || activeBot.hand[0];
           const cIdx = activeBot.hand.findIndex(c => c.id === discardCard?.id);
           if (cIdx !== -1) {
             const [disc] = activeBot.hand.splice(cIdx, 1);
-            next.discardPile.push(disc);
+            next.discardPile = [...next.discardPile, disc];
             next.topDiscard = disc;
             activeBot.turnsPlayedThisRound += 1;
-            activeBot.groups = autoGroupCards(activeBot.hand, next.wildJoker);
+            activeBot.groups = decision.bestGroups || autoGroupCards(activeBot.hand, next.wildJoker);
           }
 
           // Advance turn to next active player
@@ -201,14 +212,15 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
           return next;
         });
-      }, 1200);
-    }, 1000);
+      }, 950);
+    }, 750);
 
     return () => {
       isCancelled = true;
       clearTimeout(timer1);
+      if (timer2) clearTimeout(timer2);
     };
-  }, [room.currentTurnPlayerId, room.turnPhase, room.state]);
+  }, [room.currentTurnPlayerId, room.state, isPaused]);
 
   // Actions for Human Player
   const handleDraw = (source) => {
@@ -543,9 +555,14 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       const next = { ...prev };
       const newId = `player_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
 
+      const existingNames = next.players.map(p => p.name);
+      const resolvedName = (name && name.trim())
+        ? name.trim()
+        : (isBot ? pickRandomBotNames(1, existingNames)[0] : `Player ${next.players.length + 1}`);
+
       const newPlayer = {
         id: newId,
-        name: name || `Player ${next.players.length + 1}`,
+        name: resolvedName,
         isHost: false,
         isReady: true,
         score: Number(initialScore) || 0,
@@ -651,6 +668,15 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           toggleSound(newState);
         }}
         onLeaveRoom={onExit}
+        isOffline={true}
+        isPaused={isPaused}
+        onTogglePause={() => setIsPaused(prev => !prev)}
+        onChangeBotDifficulty={(level) => {
+          setRoom(prev => ({
+            ...prev,
+            settings: { ...prev.settings, botDifficulty: level }
+          }));
+        }}
       />
 
       <ScoreBoard

@@ -23,7 +23,7 @@ import {
   handlePlayerTurnTimeout
 } from './roomManager.js';
 import { getLocalIpAddress, generateQrDataUrl } from './networkHelper.js';
-import { autoGroupCards, calculateHandScore } from './rummyEngine.js';
+import { autoGroupCards, calculateHandScore, chooseBotDrawSource, chooseBotActionAfterDraw, pickRandomBotNames } from './rummyEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -245,32 +245,29 @@ function triggerBotTurnIfNeeded(room) {
   const t1 = setTimeout(() => {
     if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id) return;
 
-    // 1. Draw phase (only if still in draw phase)
+    const difficulty = room.settings?.botDifficulty || 'medium';
+
+    // 1. Smart Draw phase (Easy / Medium / Pro)
     if (room.turnPhase === 'draw') {
       const topDiscard = room.discardPile[room.discardPile.length - 1];
-      let drawSource = 'deck';
-      if (topDiscard && (topDiscard.rank === room.wildJoker?.rank || Math.random() < 0.25)) {
-        drawSource = 'discard';
-      }
+      const drawSource = chooseBotDrawSource(activePlayer.hand, topDiscard, room.wildJoker, difficulty);
 
       const drawRes = playerDrawCard({ roomCode: room.code, playerId: activePlayer.id, source: drawSource });
       if (drawRes.error) {
-        // Fallback draw from closed deck if discard draw failed
         playerDrawCard({ roomCode: room.code, playerId: activePlayer.id, source: 'deck' });
       }
       broadcastRoom(room);
     }
 
-    // 2. Discard or Declare phase
+    // 2. Smart Discard or Declare phase (Properly tests 14 -> 13 winning hands so bots ACTUALLY win!)
     const t2 = setTimeout(() => {
       if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id) return;
 
-      activePlayer.groups = autoGroupCards(activePlayer.hand, room.wildJoker);
-      const evalRes = calculateHandScore(activePlayer.groups, room.wildJoker);
+      const decision = chooseBotActionAfterDraw(activePlayer.hand, room.wildJoker, difficulty);
 
-      if (evalRes.isValidDeclare) {
-        const finishCard = activePlayer.hand[activePlayer.hand.length - 1];
-        playerDeclareHand({ roomCode: room.code, playerId: activePlayer.id, discardCardId: finishCard?.id });
+      if (decision.shouldDeclare && decision.discardCard) {
+        activePlayer.groups = decision.bestGroups;
+        playerDeclareHand({ roomCode: room.code, playerId: activePlayer.id, discardCardId: decision.discardCard.id });
         broadcastRoom(room);
         if (room.state === 'playing') {
           startTurnTimer(room);
@@ -278,25 +275,16 @@ function triggerBotTurnIfNeeded(room) {
           clearTurnTimer(room.code);
         }
       } else {
-        let discardTarget = activePlayer.hand[0];
-        let maxVal = -1;
-        for (const c of activePlayer.hand) {
-          if (c.rank !== room.wildJoker?.rank && !c.isPrintedJoker) {
-            const val = c.rank === 'A' || c.rank === 'K' || c.rank === 'Q' || c.rank === 'J' ? 10 : parseInt(c.rank) || 5;
-            if (val > maxVal) {
-              maxVal = val;
-              discardTarget = c;
-            }
-          }
-        }
-        playerDiscardCard({ roomCode: room.code, playerId: activePlayer.id, cardId: discardTarget?.id });
+        const targetId = decision.discardCard?.id || activePlayer.hand[0]?.id;
+        playerDiscardCard({ roomCode: room.code, playerId: activePlayer.id, cardId: targetId });
+        activePlayer.groups = autoGroupCards(activePlayer.hand, room.wildJoker);
         broadcastRoom(room);
         startTurnTimer(room);
       }
-    }, 1200);
+    }, 1100);
 
     botTimers.set(room.code, t2);
-  }, 900);
+  }, 850);
 
   botTimers.set(room.code, t1);
 }
@@ -389,8 +377,8 @@ io.on('connection', (socket) => {
     if (!room || room.players.length >= room.settings.maxPlayers) return;
     if (currentPlayerId) bindPlayerSocket(room, currentPlayerId, socket);
     const botId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
-    const botNames = ['Appu Bot', 'Kuttan Bot', 'Mullayi AI', 'Vava Bot', 'Unni AI'];
-    const botName = botNames[room.players.length % botNames.length];
+    const existingNames = room.players.map(p => p.name);
+    const [botName] = pickRandomBotNames(1, existingNames);
     joinRoom({ roomCode: room.code, playerId: botId, playerName: botName, isBot: true });
     broadcastRoom(room);
   });

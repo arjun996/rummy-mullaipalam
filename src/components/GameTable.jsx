@@ -35,7 +35,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Layers,
-  Plus
+  Plus,
+  Pause,
+  Play
 } from 'lucide-react';
 
 // Circular Avatar with Live Animated SVG Countdown Timer Ring
@@ -160,7 +162,11 @@ export default function GameTable({
   onOpenScoreboard,
   soundEnabled,
   onToggleSound,
-  onLeaveRoom
+  onLeaveRoom,
+  isOffline = false,
+  isPaused = false,
+  onTogglePause,
+  onChangeBotDifficulty
 }) {
   const me = room?.players?.find(p => p.id === playerId);
   const opponents = useMemo(
@@ -224,6 +230,7 @@ export default function GameTable({
       setTimeLeft(turnTimeoutSec);
       return;
     }
+    if (isPaused) return;
 
     // Use server-computed remaining ms if available (eliminates phone clock skew!)
     const initialRemainingMs =
@@ -247,7 +254,7 @@ export default function GameTable({
     updateRemaining();
     const interval = setInterval(updateRemaining, 500);
     return () => clearInterval(interval);
-  }, [room?.turnStartTime, room?.turnRemainingMs, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn]);
+  }, [room?.turnStartTime, room?.turnRemainingMs, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn, isPaused]);
 
   // Reset selection when entering draw phase
   useEffect(() => {
@@ -854,9 +861,26 @@ export default function GameTable({
             {isBlindMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
             {isBlindMode ? 'Blind' : 'Open'}
           </span>
+
+          {isOffline && (
+            <span className="inline-flex items-center px-2 py-1 rounded-xl bg-black/55 border border-amber-400/40 text-[10px] font-black text-amber-300 uppercase backdrop-blur-md">
+              🤖 {room?.settings?.botDifficulty || 'medium'}
+            </span>
+          )}
         </div>
 
         <div className="flex items-center gap-1.5 pointer-events-auto">
+          {isOffline && onTogglePause && (
+            <button
+              type="button"
+              onClick={onTogglePause}
+              className="h-8 sm:h-9 px-2.5 rounded-xl bg-amber-500/90 hover:bg-amber-400 border border-amber-200 flex items-center gap-1 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all cursor-pointer"
+              title={isPaused ? 'Resume Game' : 'Pause Game'}
+            >
+              {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5 fill-current" />}
+              <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleFullscreen}
@@ -975,11 +999,11 @@ export default function GameTable({
             })}
 
             {/* TABLE CENTER 3 STATIONS */}
-            <div className="flex items-center justify-center gap-5 sm:gap-10 md:gap-14 z-10 -mt-3 sm:-mt-5">
-              {/* STATION 1: TILTED WILD JOKER + DRAGGABLE CLOSED DRAW DECK */}
-              <div className="relative flex items-center">
+            <div className="flex items-center justify-center gap-4 sm:gap-8 md:gap-12 z-10 -mt-3 sm:-mt-5">
+              {/* STATION 1: CLEARLY VISIBLE WILD JOKER + DRAGGABLE CLOSED DRAW DECK */}
+              <div className="relative flex items-center gap-1.5 sm:gap-2.5">
                 <div
-                  className="relative -mr-6 sm:-mr-8 -rotate-12 translate-y-0.5 z-0 transition-transform hover:-translate-x-1"
+                  className="relative flex flex-col items-center -rotate-3 z-0 transition-transform"
                   title={canSeeJoker ? 'Wild Joker Card' : 'Hidden Blind Joker'}
                 >
                   {canSeeJoker ? (
@@ -988,6 +1012,7 @@ export default function GameTable({
                       isJoker={true}
                       disabled={true}
                       size="sm"
+                      className="ring-2 ring-amber-300 shadow-[0_0_14px_rgba(251,191,36,0.55)]"
                     />
                   ) : (
                     <CardView
@@ -996,6 +1021,9 @@ export default function GameTable({
                       size="sm"
                     />
                   )}
+                  <span className="absolute -bottom-3.5 whitespace-nowrap text-[8px] font-black text-amber-300 bg-black/80 px-1.5 py-[1px] rounded-full border border-amber-400/50 shadow pointer-events-none">
+                    {canSeeJoker ? 'JOKER' : 'BLIND'}
+                  </span>
                 </div>
 
                 <div
@@ -1010,8 +1038,8 @@ export default function GameTable({
                     }`}
                   />
                   {isDrawPhase && (
-                    <span className="absolute -bottom-4 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-amber-200 bg-black/75 px-1.5 py-[1px] rounded-full border border-amber-400/60 shadow pointer-events-none">
-                      TAP / DRAG
+                    <span className="absolute -bottom-3.5 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-amber-200 bg-black/80 px-1.5 py-[1px] rounded-full border border-amber-400/60 shadow pointer-events-none">
+                      DRAW
                     </span>
                   )}
                 </div>
@@ -1096,59 +1124,17 @@ export default function GameTable({
           </div>
         </div>
 
-        {/* FLOATING RIGHT-EDGE QUICK SORT BUTTON */}
+        {/* FLOATING RIGHT-BOTTOM QUICK SORT BUTTON (Cleanly lowered away from right opponent!) */}
         <button
           type="button"
           onClick={handleAutoGroup}
-          className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center justify-center w-11 h-12 sm:w-12 sm:h-14 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
+          className="absolute right-2 sm:right-4 bottom-1 sm:bottom-2 z-30 flex flex-col items-center justify-center w-11 h-11 sm:w-12 sm:h-12 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-emerald-400/45 shadow-xl active:scale-95 transition-all cursor-pointer"
           title="Auto Sort Cards (കാർഡുകൾ ക്രമീകരിക്കുക)"
         >
-          <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
-          <span className="text-[9px] font-black tracking-wide text-white uppercase mt-0.5">SORT</span>
+          <RotateCcw className="w-4 h-4 text-emerald-400" />
+          <span className="text-[8px] sm:text-[9px] font-black tracking-wide text-white uppercase mt-0.5">SORT</span>
         </button>
       </div>
-
-      {/* ================================================================
-          4. FLOATING SINGLE-CARD SHIFT HELPER
-         ================================================================ */}
-      {selectedCardIds.length > 0 && !draggingState && (
-        <div className="absolute bottom-[132px] sm:bottom-[156px] landscape:bottom-[124px] md:landscape:bottom-[146px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/80 border border-sky-400/50 backdrop-blur-md shadow-xl">
-          {selectedCardIds.length === 1 && (
-            <>
-              <button
-                type="button"
-                onClick={() => handleShiftSelectedCard('left')}
-                className="p-1 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-300 active:scale-90 cursor-pointer"
-                title="Move card left"
-              >
-                <ChevronLeft className="w-3.5 h-3.5" />
-              </button>
-              <span className="text-[10px] font-bold text-sky-200 px-1">Drag / Tap +Add</span>
-              <button
-                type="button"
-                onClick={() => handleShiftSelectedCard('right')}
-                className="p-1 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-300 active:scale-90 cursor-pointer"
-                title="Move card right"
-              >
-                <ChevronRight className="w-3.5 h-3.5" />
-              </button>
-            </>
-          )}
-          {selectedCardIds.length > 1 && (
-            <span className="text-[10px] font-bold text-sky-200 px-1">
-              {selectedCardIds.length} Selected — Tap <span className="text-emerald-400 font-black">Group</span>
-            </span>
-          )}
-          <button
-            type="button"
-            onClick={() => setSelectedCardIds([])}
-            className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-300 cursor-pointer"
-            title="Clear selection"
-          >
-            ✕
-          </button>
-        </div>
-      )}
 
       {/* ================================================================
           5. HERO SINGLE-ROW PLAYER HAND (Touch + Mouse 60fps Drag & Drop!)
@@ -1391,8 +1377,71 @@ export default function GameTable({
       )}
 
       {/* ================================================================
-          8. SAFE IN-APP CONFIRMATION MODALS (Show & Drop)
+          8. OFFLINE PAUSE OVERLAY + SAFE IN-APP CONFIRMATION MODALS
          ================================================================ */}
+      {isOffline && isPaused && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-amber-400/80 rounded-3xl p-5 shadow-2xl text-center flex flex-col gap-3.5">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-amber-500/20 text-amber-300 border border-amber-400/50 flex items-center justify-center">
+              <Pause className="w-6 h-6 fill-current" />
+            </div>
+            <div>
+              <h3 className="text-lg font-black text-white">കളി നിർത്തിവെച്ചിരിക്കുന്നു</h3>
+              <p className="text-xs text-slate-300 mt-0.5">Game Paused (Offline Mode)</p>
+            </div>
+
+            {onChangeBotDifficulty && (
+              <div className="text-left bg-slate-950/80 p-3 rounded-2xl border border-slate-800">
+                <div className="text-[11px] font-bold text-slate-300 mb-1.5">
+                  🤖 AI Bot Level (ബോട്ട് ലെവൽ മാറ്റാം):
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {[
+                    { id: 'easy', label: 'Easy' },
+                    { id: 'medium', label: 'Medium' },
+                    { id: 'pro', label: 'Pro 🔥' }
+                  ].map(lvl => (
+                    <button
+                      key={lvl.id}
+                      type="button"
+                      onClick={() => onChangeBotDifficulty(lvl.id)}
+                      className={`py-1.5 rounded-xl border text-xs font-black cursor-pointer transition-all active:scale-95 ${
+                        (room?.settings?.botDifficulty || 'medium') === lvl.id
+                          ? 'bg-amber-500/25 border-amber-400 text-amber-200'
+                          : 'bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-600'
+                      }`}
+                    >
+                      {lvl.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-col gap-2 pt-1">
+              <button
+                type="button"
+                onClick={onTogglePause}
+                className="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-sm shadow-lg active:scale-95 transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <Play className="w-4 h-4 fill-current" />
+                <span>തുടരുക / Resume Game</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePause?.();
+                  handleExitMatch();
+                }}
+                className="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-rose-300 font-bold text-xs active:scale-95 transition-all cursor-pointer"
+              >
+                പുറത്തുപോകുക / Quit to Home
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {showConfirmModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
           <div
