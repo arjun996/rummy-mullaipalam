@@ -1,88 +1,83 @@
 import React, { useState, useEffect } from 'react';
-import { RotateCw, Smartphone, X } from 'lucide-react';
+import { RotateCw, Smartphone } from 'lucide-react';
 
-export default function RotatePrompt() {
-  const [isPortraitMobile, setIsPortraitMobile] = useState(false);
-  const [isDismissed, setIsDismissed] = useState(false);
+// Helper to attempt fullscreen + landscape orientation lock (works best inside a user click gesture)
+export async function requestLandscapeLock() {
+  try {
+    if (!document.fullscreenElement && document.documentElement.requestFullscreen) {
+      await document.documentElement.requestFullscreen().catch(() => {});
+    }
+    if (screen.orientation && screen.orientation.lock) {
+      await screen.orientation.lock('landscape').catch(() => {});
+    }
+  } catch {
+    // Ignore unsupported browser errors (e.g. iOS Safari requires physical device rotation)
+  }
+}
+
+export default function RotatePrompt({ isMatchActive = false }) {
+  const [isPortrait, setIsPortrait] = useState(() => window.innerHeight > window.innerWidth);
 
   useEffect(() => {
     const checkOrientation = () => {
-      // Check if it's mobile/tablet size and portrait orientation
-      const isMobile = window.innerWidth <= 1024 || window.innerHeight <= 1024;
-      const isPortrait = window.innerHeight > window.innerWidth;
-      setIsPortraitMobile(isMobile && isPortrait);
+      setIsPortrait(window.innerHeight > window.innerWidth);
     };
 
     checkOrientation();
     window.addEventListener('resize', checkOrientation);
     window.addEventListener('orientationchange', checkOrientation);
+    screen.orientation?.addEventListener?.('change', checkOrientation);
 
     return () => {
       window.removeEventListener('resize', checkOrientation);
       window.removeEventListener('orientationchange', checkOrientation);
+      screen.orientation?.removeEventListener?.('change', checkOrientation);
     };
   }, []);
 
-  // User requirement: "landscape ilekk akkanm ennulla notification venam ennilla ath just onn kanichal mathi"
-  // Auto-dismiss after 4 seconds so it never blocks the user screen!
+  // Automatically attempt landscape orientation lock when a match begins
   useEffect(() => {
-    if (isPortraitMobile && !isDismissed) {
-      const timer = setTimeout(() => {
-        setIsDismissed(true);
-      }, 4000);
-      return () => clearTimeout(timer);
+    if (isMatchActive && isPortrait) {
+      requestLandscapeLock();
     }
-  }, [isPortraitMobile, isDismissed]);
+  }, [isMatchActive, isPortrait]);
 
-  const handleRotateToLandscape = async () => {
-    try {
-      if (!document.fullscreenElement) {
-        await document.documentElement.requestFullscreen?.();
-      }
-      if (screen.orientation && screen.orientation.lock) {
-        await screen.orientation.lock('landscape');
-      }
-      setIsDismissed(true);
-    } catch (err) {
-      console.log('Orientation lock error:', err);
-      setIsDismissed(true);
-    }
-  };
-
-  if (!isPortraitMobile || isDismissed) return null;
+  // Menu & Lobby can be used comfortably in portrait; ONLY active matches strictly require Landscape!
+  if (!isMatchActive || !isPortrait) return null;
 
   return (
-    <div className="fixed top-2 inset-x-0 z-[100] flex justify-center px-3 pointer-events-none animate-fadeIn select-none">
-      <div className="w-full max-w-sm bg-slate-900/95 border border-amber-400/80 rounded-2xl p-2.5 shadow-2xl text-center flex items-center justify-between gap-2.5 pointer-events-auto backdrop-blur-md">
-        <div className="flex items-center gap-2">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/40 flex items-center justify-center flex-shrink-0 animate-pulse">
-            <Smartphone className="w-4 h-4 rotate-90 text-amber-400" />
-          </div>
-          <div className="text-left">
-            <div className="text-xs font-black text-amber-300">
-              ലാൻഡ്‌സ്‌കേപ്പ് മോഡ് (Rotate Screen)
-            </div>
-            <div className="text-[10px] text-slate-300">
-              നല്ല വ്യൂ ലഭിക്കാൻ ഫോൺ ചെരിവോടെ പിടിക്കുക.
-            </div>
-          </div>
+    <div className="fixed inset-0 z-[9999] bg-gradient-to-b from-[#1f040b] via-[#120206] to-black flex flex-col items-center justify-center p-6 text-center select-none">
+      <div className="w-full max-w-xs bg-slate-950/90 border-2 border-amber-400/80 rounded-3xl p-6 shadow-[0_0_50px_rgba(251,191,36,0.2)] flex flex-col items-center gap-4">
+        {/* Animated Rotating Phone Icon */}
+        <div className="w-20 h-20 rounded-2xl bg-amber-500/15 border border-amber-400/50 flex items-center justify-center relative">
+          <Smartphone className="w-10 h-10 text-amber-300 animate-rotatePhone" />
+          <RotateCw className="w-5 h-5 text-emerald-400 absolute -bottom-1.5 -right-1.5 animate-spin" style={{ animationDuration: '4s' }} />
         </div>
 
-        <div className="flex items-center gap-1.5 flex-shrink-0">
-          <button
-            onClick={handleRotateToLandscape}
-            className="px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-[10px] active:scale-95 cursor-pointer shadow"
-          >
-            Rotate
-          </button>
-          <button
-            onClick={() => setIsDismissed(true)}
-            className="p-1 rounded-lg bg-slate-800 text-slate-400 hover:text-white cursor-pointer active:scale-95"
-            title="Close"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
+        <div className="space-y-1.5">
+          <div className="inline-block px-3 py-0.5 rounded-full bg-rose-500/20 border border-rose-400/50 text-rose-300 text-[10px] font-black uppercase tracking-widest">
+            Landscape Only
+          </div>
+          <h2 className="text-lg font-black text-white leading-snug">
+            ഫോൺ ചെരിവോടെ (Landscape) പിടിക്കുക!
+          </h2>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            മാച്ച് ലാൻഡ്‌സ്‌കേപ്പ് മോഡിൽ മാത്രമേ കളിക്കാൻ സാധിക്കൂ. കാർഡുകൾ വ്യക്തമായി കാണാൻ ഫോൺ ചരിച്ചു പിടിക്കുക.
+          </p>
         </div>
+
+        <button
+          type="button"
+          onClick={requestLandscapeLock}
+          className="w-full py-3 px-4 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all flex items-center justify-center gap-2 cursor-pointer"
+        >
+          <RotateCw className="w-4 h-4" />
+          <span>ലാൻഡ്‌സ്‌കേപ്പ് ആക്കുക (Switch to Landscape)</span>
+        </button>
+
+        <p className="text-[10px] text-slate-400">
+          (Auto-rotate ഓൺ ആണെങ്കിൽ ഫോൺ ചരിച്ചാൽ തന്നെ കളി തുറക്കും)
+        </p>
       </div>
     </div>
   );

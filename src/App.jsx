@@ -4,7 +4,7 @@ import RoomLobby from './components/RoomLobby';
 import GameTable from './components/GameTable';
 import ScoreBoard from './components/ScoreBoard';
 import OfflineGame from './components/OfflineGame';
-import RotatePrompt from './components/RotatePrompt';
+import RotatePrompt, { requestLandscapeLock } from './components/RotatePrompt';
 import { toggleSound, isSoundEnabled } from './utils/audio';
 import { hardRefreshApp } from './utils/reload';
 import {
@@ -322,6 +322,7 @@ export default function App() {
 
   const handleStartGame = () => {
     if (!room?.code) return;
+    requestLandscapeLock();
     socket.emit('start_game', { roomCode: room.code });
   };
 
@@ -391,8 +392,8 @@ export default function App() {
 
   return (
     <div className="h-full w-full flex flex-col bg-slate-950 text-slate-100 overflow-hidden font-sans">
-      {/* SCREEN ROTATE TO LANDSCAPE PROMPT OVERLAY */}
-      <RotatePrompt />
+      {/* STRICT LANDSCAPE-ONLY GATE ONCE A MATCH STARTS */}
+      <RotatePrompt isMatchActive={mode === 'playing' || mode === 'offline'} />
 
       {/* ERROR TOAST */}
       {errorMessage && (
@@ -573,7 +574,10 @@ export default function App() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => setMode('offline')}
+                  onClick={() => {
+                    requestLandscapeLock();
+                    setMode('offline');
+                  }}
                   className="px-4 py-2 rounded-xl bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-black text-xs shadow-md active:scale-95 transition-all cursor-pointer flex items-center gap-1"
                 >
                   <Play className="w-3.5 h-3.5 fill-current" />
