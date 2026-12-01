@@ -116,35 +116,35 @@ function AvatarTimerRing({
   );
 }
 
-// Compute opponent seat positions cleanly around the oval table arc
-function getOpponentSeatClass(idx, total) {
+// Compute opponent seat positions & whether seat is on top rim (rendered compactly above the board!)
+function getOpponentSeatLayout(idx, total) {
   if (total === 1) {
-    return 'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2';
+    return { pos: '-top-2 left-1/2 -translate-x-1/2 -translate-y-full', isTop: true };
   }
   if (total === 2) {
     return idx === 0
-      ? 'top-[6%] left-[18%] -translate-x-1/2 -translate-y-1/2'
-      : 'top-[6%] right-[18%] translate-x-1/2 -translate-y-1/2';
+      ? { pos: '-top-2 left-[24%] -translate-x-1/2 -translate-y-full', isTop: true }
+      : { pos: '-top-2 right-[24%] translate-x-1/2 -translate-y-full', isTop: true };
   }
   if (total === 3) {
-    if (idx === 0) return 'top-[42%] left-0 -translate-x-1/2 -translate-y-1/2';
-    if (idx === 1) return 'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2';
-    return 'top-[42%] right-0 translate-x-1/2 -translate-y-1/2';
+    if (idx === 0) return { pos: 'top-[30%] left-0 -translate-x-1/2 -translate-y-1/2', isTop: false };
+    if (idx === 1) return { pos: '-top-2 left-1/2 -translate-x-1/2 -translate-y-full', isTop: true };
+    return { pos: 'top-[30%] right-0 translate-x-1/2 -translate-y-1/2', isTop: false };
   }
   if (total === 4) {
-    if (idx === 0) return 'top-[48%] left-0 -translate-x-1/2 -translate-y-1/2';
-    if (idx === 1) return 'top-[3%] left-[24%] -translate-x-1/2 -translate-y-1/2';
-    if (idx === 2) return 'top-[3%] right-[24%] translate-x-1/2 -translate-y-1/2';
-    return 'top-[48%] right-0 translate-x-1/2 -translate-y-1/2';
+    if (idx === 0) return { pos: 'top-[34%] left-0 -translate-x-1/2 -translate-y-1/2', isTop: false };
+    if (idx === 1) return { pos: '-top-2 left-[26%] -translate-x-1/2 -translate-y-full', isTop: true };
+    if (idx === 2) return { pos: '-top-2 right-[26%] translate-x-1/2 -translate-y-full', isTop: true };
+    return { pos: 'top-[34%] right-0 translate-x-1/2 -translate-y-1/2', isTop: false };
   }
-  const positions = [
-    'top-[50%] left-0 -translate-x-1/2 -translate-y-1/2',
-    'top-[6%] left-[18%] -translate-x-1/2 -translate-y-1/2',
-    'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2',
-    'top-[6%] right-[18%] translate-x-1/2 -translate-y-1/2',
-    'top-[50%] right-0 translate-x-1/2 -translate-y-1/2'
+  const layouts = [
+    { pos: 'top-[36%] left-0 -translate-x-1/2 -translate-y-1/2', isTop: false },
+    { pos: '-top-2 left-[22%] -translate-x-1/2 -translate-y-full', isTop: true },
+    { pos: '-top-2 left-1/2 -translate-x-1/2 -translate-y-full', isTop: true },
+    { pos: '-top-2 right-[22%] translate-x-1/2 -translate-y-full', isTop: true },
+    { pos: 'top-[36%] right-0 translate-x-1/2 -translate-y-1/2', isTop: false }
   ];
-  return positions[idx % positions.length];
+  return layouts[idx % layouts.length];
 }
 
 // Compute directional rotation angle (deg) from center of table toward active player's seat
@@ -1008,24 +1008,65 @@ export default function GameTable({
       {/* ================================================================
           3. CENTER STAGE: CLASSIC CRIMSON OVAL CASINO TABLE & OPPONENTS
          ================================================================ */}
-      <div className="flex-1 relative flex items-center justify-center px-6 sm:px-14 pt-9 sm:pt-11 pb-2 min-h-0">
-        <div className="relative w-full max-w-[780px] h-full max-h-[270px] sm:max-h-[340px] landscape:max-h-[235px] md:landscape:max-h-[310px] rounded-[999px] crimson-oval-rim p-[6px] sm:p-[9px] flex items-center justify-center">
+      <div className="flex-1 relative flex items-center justify-center px-7 sm:px-14 pt-11 sm:pt-12 pb-2 min-h-0">
+        <div className="relative w-full max-w-[780px] h-full max-h-[260px] sm:max-h-[330px] landscape:max-h-[230px] md:landscape:max-h-[300px] rounded-[999px] crimson-oval-rim p-[6px] sm:p-[8px] flex items-center justify-center">
           <div className="w-full h-full rounded-[999px] crimson-felt-surface relative flex items-center justify-center">
             <div className="absolute inset-3 sm:inset-5 rounded-[999px] border border-amber-300/15 pointer-events-none" />
 
-            {/* OPPONENTS SEATED AROUND THE UPPER RIM */}
+            {/* OPPONENTS SEATED CLEANLY ABOVE & AROUND THE OVAL RIM (Never covering the red felt!) */}
             {opponents.map((opp, idx) => {
               const isOppTurn = room.currentTurnPlayerId === opp.id;
               const isEliminated = room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints;
-              const seatClass = getOpponentSeatClass(idx, opponents.length);
+              const { pos: seatClass, isTop } = getOpponentSeatLayout(idx, opponents.length);
               const isOffline = opp.connected === false && !opp.isBot;
+
+              if (isTop) {
+                // Compact horizontal pill cleanly ABOVE the top rim so the red table stays 100% open!
+                return (
+                  <div
+                    key={opp.id}
+                    className={`absolute ${seatClass} z-20 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/80 border ${
+                      isOppTurn ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-white/20'
+                    } shadow-lg backdrop-blur-md pointer-events-auto ${isEliminated || opp.status === 'dropped' ? 'opacity-60 grayscale' : ''}`}
+                  >
+                    <AvatarTimerRing
+                      name={opp.name}
+                      isBot={opp.isBot}
+                      isActive={isOppTurn && room?.state === 'playing'}
+                      timeLeft={timeLeft}
+                      totalTime={turnTimeoutSec}
+                      size={32}
+                      disconnected={isOffline}
+                    />
+                    <div className="flex flex-col items-start leading-tight pr-1">
+                      <div className="text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[85px] flex items-center gap-1">
+                        {isOffline && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
+                        <span className="truncate">{opp.name}</span>
+                      </div>
+                      <div className="text-[8.5px] font-bold flex items-center gap-1 whitespace-nowrap">
+                        {isEliminated ? (
+                          <span className="text-rose-400 font-black">OUT</span>
+                        ) : opp.status === 'dropped' ? (
+                          <span className="text-amber-300 font-black">DROP</span>
+                        ) : (
+                          <>
+                            <span className="text-rose-300">❤️{opp.lives !== undefined ? opp.lives : 5}</span>
+                            <span className="text-white/30">•</span>
+                            <span className="text-amber-200">{opp.score}p</span>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div
                   key={opp.id}
                   className={`absolute ${seatClass} z-20 flex flex-col items-center pointer-events-auto`}
                 >
-                  <div className="px-2 py-[1px] rounded-full bg-black/70 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow flex items-center gap-1">
+                  <div className="px-2 py-[1px] rounded-full bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow flex items-center gap-1">
                     {isOffline && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
                     <span className="truncate">{opp.name}</span>
                   </div>
@@ -1037,12 +1078,12 @@ export default function GameTable({
                       isActive={isOppTurn && room?.state === 'playing'}
                       timeLeft={timeLeft}
                       totalTime={turnTimeoutSec}
-                      size={44}
+                      size={38}
                       disconnected={isOffline}
                     />
                   </div>
 
-                  <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-black/80 border border-amber-500/30 text-[9px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
+                  <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-black/80 border border-amber-500/30 text-[8.5px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
                     {isEliminated ? (
                       <span className="text-rose-400 font-black">OUT</span>
                     ) : opp.status === 'dropped' ? (
@@ -1060,7 +1101,7 @@ export default function GameTable({
             })}
 
             {/* TABLE CENTER 3 STATIONS */}
-            <div className="flex items-center justify-center gap-4 sm:gap-8 md:gap-12 z-10 -mt-3 sm:-mt-5">
+            <div className="flex items-center justify-center gap-4 sm:gap-8 md:gap-12 z-10 -mt-2 sm:-mt-3">
               {/* STATION 1: CLEARLY VISIBLE WILD JOKER + DRAGGABLE CLOSED DRAW DECK */}
               <div className="relative flex items-center gap-1.5 sm:gap-2.5">
                 <div
@@ -1173,19 +1214,19 @@ export default function GameTable({
               </div>
             </div>
 
-            {/* DYNAMIC ROTATING TURN POINTER ARROW (Points directly toward whichever player's turn it is!) */}
+            {/* DYNAMIC ROTATING TURN POINTER ARROW */}
             {room?.state === 'playing' && (
               <div
-                className="absolute bottom-3 sm:bottom-4 left-1/2 -translate-x-1/2 z-10 flex items-center justify-center pointer-events-none"
+                className="absolute bottom-2 sm:bottom-3 left-1/2 -translate-x-1/2 z-10 flex items-center justify-center pointer-events-none"
                 title="Active Player Turn Direction"
               >
                 <div
-                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-full bg-black/45 border border-lime-400/50 shadow-[0_0_16px_rgba(163,230,53,0.45)] flex items-center justify-center transition-transform duration-500 ease-out"
+                  className="w-7 h-7 sm:w-8 sm:h-8 rounded-full bg-black/45 border border-lime-400/50 shadow-[0_0_14px_rgba(163,230,53,0.45)] flex items-center justify-center transition-transform duration-500 ease-out"
                   style={{
                     transform: `rotate(${getTurnArrowAngle(room?.currentTurnPlayerId, playerId, opponents)}deg)`
                   }}
                 >
-                  <svg viewBox="0 0 24 24" className="w-5 h-5 sm:w-6 sm:h-6 text-lime-400 drop-shadow-[0_0_8px_rgba(163,230,53,0.95)]" fill="currentColor">
+                  <svg viewBox="0 0 24 24" className="w-4 h-4 sm:w-5 sm:h-5 text-lime-400 drop-shadow-[0_0_8px_rgba(163,230,53,0.95)]" fill="currentColor">
                     <path d="M4 10h10V6l7 6-7 6v-4H4z" />
                   </svg>
                 </div>
@@ -1194,32 +1235,26 @@ export default function GameTable({
           </div>
         </div>
 
-        {/* FLOATING RIGHT-BOTTOM AUTO SET & SUIT SORT BUTTONS (Cleanly lowered away from right opponent!) */}
-        <div className="absolute right-2 sm:right-4 bottom-1 sm:bottom-2 z-30 flex flex-col gap-1.5">
-          <button
-            type="button"
-            onClick={handleAutoGroup}
-            className="flex flex-col items-center justify-center w-12 h-11 sm:w-14 sm:h-12 rounded-xl bg-gradient-to-b from-emerald-600/95 to-emerald-800/95 hover:from-emerald-500 hover:to-emerald-700 border border-emerald-300/70 shadow-xl active:scale-95 transition-all cursor-pointer"
-            title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
-          >
-            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
-            <span className="text-[8px] sm:text-[9px] font-black tracking-tight text-white uppercase mt-0.5 leading-none">
-              Auto Set
-            </span>
-          </button>
+        {/* FLOATING AUTO SET (bottom-right open space) & SUIT SORT (bottom-left open space) — 100% clear of all players! */}
+        <button
+          type="button"
+          onClick={handleSuitSort}
+          className="absolute left-2 sm:left-3 bottom-0.5 sm:bottom-1 z-30 flex items-center gap-1 px-2.5 h-8 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
+          title="Suit Sort: സ്യൂട്ട് അനുസരിച്ച് ക്രമീകരിക്കുക"
+        >
+          <RotateCcw className="w-3.5 h-3.5 text-sky-300" />
+          <span className="text-[9.5px] font-black tracking-wide text-slate-100 uppercase">Sort</span>
+        </button>
 
-          <button
-            type="button"
-            onClick={handleSuitSort}
-            className="flex flex-col items-center justify-center w-12 h-9 sm:w-14 sm:h-10 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
-            title="Suit Sort: സ്യൂട്ട് അനുസരിച്ച് ക്രമീകരിക്കുക"
-          >
-            <RotateCcw className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-sky-300" />
-            <span className="text-[7.5px] sm:text-[8.5px] font-black tracking-wide text-slate-200 uppercase mt-0.5 leading-none">
-              Sort
-            </span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onClick={handleAutoGroup}
+          className="absolute right-2 sm:right-3 bottom-0.5 sm:bottom-1 z-30 flex items-center gap-1 px-2.5 h-8 rounded-xl bg-gradient-to-b from-emerald-600/95 to-emerald-800/95 hover:from-emerald-500 hover:to-emerald-700 border border-emerald-300/75 shadow-xl active:scale-95 transition-all cursor-pointer"
+          title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
+        >
+          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+          <span className="text-[9.5px] font-black tracking-tight text-white uppercase">Auto Set</span>
+        </button>
       </div>
 
       {/* ================================================================
@@ -1332,32 +1367,32 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          6. BOTTOM CONTROL DOCK BAR
+          6. SLIM & COMPACT BOTTOM CONTROL DOCK BAR
          ================================================================ */}
-      <div className="relative z-30 w-full px-2 sm:px-5 py-1.5 sm:py-2 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-8px_28px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-3">
+      <div className="relative z-30 w-full px-2 sm:px-4 py-1 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-2.5">
         {/* LEFT BUTTONS: Drop & Show */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => isDrawPhase && setShowDropConfirmModal(true)}
             disabled={!isDrawPhase}
-            className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-bold flex flex-col items-center justify-center leading-tight transition-all ${
+            className={`min-w-[54px] sm:min-w-[72px] h-8 sm:h-9 px-2 rounded-lg border font-bold flex flex-col items-center justify-center leading-none transition-all ${
               isDrawPhase
                 ? 'bg-gradient-to-b from-[#3d1c2e] to-[#230e19] hover:from-[#4f223b] hover:to-[#2c1120] border-rose-400/50 text-white shadow-md active:scale-95 cursor-pointer'
                 : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
             }`}
           >
-            <span className="text-[11px] sm:text-xs font-extrabold">Drop</span>
-            <span className="text-[9px] sm:text-[10px] text-amber-300/90 font-bold">{dropPoints} pts</span>
+            <span className="text-[10px] sm:text-[11px] font-extrabold">Drop</span>
+            <span className="text-[8px] sm:text-[9px] text-amber-300/90 font-bold mt-0.5">{dropPoints}p</span>
           </button>
 
           <button
             type="button"
             onClick={() => requestDeclareShow()}
             disabled={!canShowNow}
-            className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
+            className={`min-w-[54px] sm:min-w-[72px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
               handEval.isValidDeclare && isDiscardPhase
-                ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-white text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.75)] animate-pulse cursor-pointer active:scale-95'
+                ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-white text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.75)] animate-pulse cursor-pointer active:scale-95'
                 : canShowNow
                 ? 'bg-gradient-to-b from-[#342138] to-[#1d1020] hover:from-[#462d4b] border-amber-400/40 text-amber-200 cursor-pointer active:scale-95'
                 : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
@@ -1367,13 +1402,13 @@ export default function GameTable({
           </button>
         </div>
 
-        {/* CENTER HUB: Points, Lives & YOU Timer Avatar */}
-        <div className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-4 py-1 rounded-2xl bg-black/45 border border-white/15 shadow-inner">
+        {/* CENTER HUB: Compact Points, Lives & YOU Timer Avatar */}
+        <div className="flex items-center gap-2 px-2.5 sm:px-3.5 py-0.5 rounded-xl bg-black/45 border border-white/15 shadow-inner">
           <div className="flex flex-col items-start leading-tight">
-            <div className="flex items-center gap-1.5">
-              <span className="text-[11px] sm:text-xs font-bold text-slate-300">Points</span>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] sm:text-[11px] font-bold text-slate-300">Points</span>
               <span
-                className={`text-sm sm:text-base font-black font-mono ${
+                className={`text-xs sm:text-sm font-black font-mono ${
                   handEval.points === 0
                     ? 'text-emerald-400'
                     : handEval.points <= 20
@@ -1384,13 +1419,13 @@ export default function GameTable({
                 {handEval.points}
               </span>
             </div>
-            <div className="flex items-center gap-1.5 text-[10px] font-bold">
+            <div className="flex items-center gap-1 text-[9px] font-bold">
               <span className="text-rose-300" title="Remaining Lives">
-                ❤️ {me?.lives !== undefined ? me.lives : 5}
+                ❤️{me?.lives !== undefined ? me.lives : 5}
               </span>
               <span className="text-white/25">•</span>
               <span className={`${isMyTurn ? 'text-amber-300' : 'text-slate-400'} whitespace-nowrap`}>
-                {isDrawPhase ? 'Draw card' : isDiscardPhase ? 'Discard 1' : 'Waiting'}
+                {isDrawPhase ? 'Draw' : isDiscardPhase ? 'Discard' : 'Wait'}
               </span>
             </div>
           </div>
@@ -1401,23 +1436,23 @@ export default function GameTable({
             isActive={isMyTurn && room?.state === 'playing'}
             timeLeft={timeLeft}
             totalTime={turnTimeoutSec}
-            size={44}
+            size={36}
           />
         </div>
 
         {/* RIGHT BUTTONS: Group & Discard */}
-        <div className="flex items-center gap-1.5 sm:gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => handleGroupSelected()}
             disabled={selectedCardIds.length === 0}
-            className={`min-w-[62px] sm:min-w-[84px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all ${
+            className={`min-w-[56px] sm:min-w-[76px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition-all ${
               selectedCardIds.length > 0
-                ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-200 text-white shadow-[0_0_14px_rgba(16,185,129,0.55)] cursor-pointer active:scale-95'
+                ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-200 text-white shadow-[0_0_12px_rgba(16,185,129,0.55)] cursor-pointer active:scale-95'
                 : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
             }`}
           >
-            <Layers className="w-3.5 h-3.5 hidden sm:inline" />
+            <Layers className="w-3 h-3 hidden sm:inline" />
             <span>{selectedCardIds.length > 0 ? `Group (${selectedCardIds.length})` : 'Group'}</span>
           </button>
 
@@ -1425,9 +1460,9 @@ export default function GameTable({
             type="button"
             onClick={() => handleDiscard()}
             disabled={!canDiscardNow}
-            className={`min-w-[64px] sm:min-w-[86px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
+            className={`min-w-[58px] sm:min-w-[78px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
               canDiscardNow
-                ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 hover:from-amber-300 border-amber-100 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.65)] cursor-pointer active:scale-95'
+                ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 hover:from-amber-300 border-amber-100 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.65)] cursor-pointer active:scale-95'
                 : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
             }`}
           >
