@@ -227,9 +227,12 @@ export default function GameTable({
   // ------------------------------------------------------------------
   const [draggingState, setDraggingState] = useState(null); // { type: 'hand' | 'deck' | 'discard', card, fromGroupIndex, cardId }
   const [hoverZone, setHoverZone] = useState(null); // 'discard' | 'show' | 'new-group' | 'hand' | null
+  const [dropTarget, setDropTarget] = useState(null); // { groupIdx, insertIdx } relative to non-dragged cards in group
   const dragGhostRef = useRef(null);
   const dragInfoRef = useRef(null);
   const hoverZoneRef = useRef(null);
+  const dropTargetRef = useRef(null);
+  const dragLayoutSnapshotRef = useRef(null);
   const discardZoneRef = useRef(null);
   const showZoneRef = useRef(null);
   const newGroupZoneRef = useRef(null);
@@ -455,7 +458,8 @@ export default function GameTable({
   };
 
   // Move card(s) into a specific target group at optional insertIndex
-  const handleMoveCard = (cardId, toGroupIndex, insertIndex = -1) => {
+  // When isFilteredIndex=true, insertIndex is already relative to the target group after removing moved card(s)
+  const handleMoveCard = (cardId, toGroupIndex, insertIndex = -1, isFilteredIndex = false) => {
     const idsToMove = selectedCardIds.includes(cardId) && selectedCardIds.length > 0
       ? selectedCardIds
       : [cardId];
@@ -477,7 +481,7 @@ export default function GameTable({
 
       // Compute adjusted insert index if reordering within the same group
       let adjustedIdx = insertIndex;
-      if (insertIndex >= 0) {
+      if (insertIndex >= 0 && !isFilteredIndex) {
         let removedBefore = 0;
         for (let i = 0; i < Math.min(insertIndex, g.length); i++) {
           if (idsToMove.includes(g[i].id)) removedBefore++;
@@ -689,6 +693,70 @@ export default function GameTable({
     }
   };
 
+  const setDropTargetSmooth = (nextTarget) => {
+    const prev = dropTargetRef.current;
+    if (prev?.groupIdx === nextTarget?.groupIdx && prev?.insertIdx === nextTarget?.insertIdx) {
+      return;
+    }
+    dropTargetRef.current = nextTarget;
+    setDropTarget(nextTarget);
+  };
+
+  // Capture rock-solid resting card/group rects once when drag starts (eliminates 100% of gap-shift jitter!)
+  const captureHandLayoutSnapshot = (draggedCardId) => {
+    const container = handContainerRef.current;
+    if (!container) return null;
+    const handRect = container.getBoundingClientRect();
+    const groupEls = Array.from(container.querySelectorAll('[data-group-container-idx]'));
+    const groups = groupEls.map(gEl => {
+      const r = gEl.getBoundingClientRect();
+      const groupIdx = Number(gEl.dataset.groupContainerIdx);
+      const cardEls = Array.from(gEl.querySelectorAll('[data-card-id]'))
+        .filter(el => el.dataset.cardId !== draggedCardId);
+      const cardRects = cardEls.map(el => el.getBoundingClientRect());
+      const centers = cardRects.map((cr, i) => {
+        const visibleRight = i < cardRects.length - 1 ? Math.max(cr.left + 12, cardRects[i + 1].left) : cr.right;
+        return (cr.left + visibleRight) / 2;
+      });
+      return { groupIdx, left: r.left, right: r.right, centers };
+    });
+    return { handTop: handRect.top, handBottom: handRect.bottom, groups };
+  };
+
+  // Exact geometric drop-slot solver using snapshotted visible centers (0 jitter, works anywhere in hand!)
+  const computeHandDropTarget = (clientX, clientY) => {
+    const snap = dragLayoutSnapshotRef.current;
+    if (!snap || snap.groups.length === 0) return null;
+
+    // Generous vertical band so mobile thumbs releasing slightly above/below cards still drop accurately!
+    if (clientY < snap.handTop - 55 || clientY > snap.handBottom + 55) {
+      return null;
+    }
+
+    // Pick the horizontally closest group
+    let bestGroup = null;
+    let bestDist = Infinity;
+    for (const grp of snap.groups) {
+      const dist = clientX < grp.left ? grp.left - clientX : clientX > grp.right ? clientX - grp.right : 0;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestGroup = grp;
+      }
+    }
+    if (!bestGroup) return null;
+
+    let insertIdx = 0;
+    for (let i = 0; i < bestGroup.centers.length; i++) {
+      if (clientX > bestGroup.centers[i]) {
+        insertIdx = i + 1;
+      } else {
+        break;
+      }
+    }
+
+    return { groupIdx: bestGroup.groupIdx, insertIdx };
+  };
+
   // Start Pointer Drag on a Hand Card
   const handleHandCardPointerDown = (e, card, groupIdx) => {
     if (e.button !== undefined && e.button !== 0) return;
@@ -714,8 +782,10 @@ export default function GameTable({
       const dy = ev.clientY - info.startY;
 
       if (!info.isDragging) {
-        if (Math.hypot(dx, dy) < 9) return;
+        if (Math.hypot(dx, dy) < 8) return;
         info.isDragging = true;
+        // Snapshot resting coordinates BEFORE visual gap preview renders
+        dragLayoutSnapshotRef.current = captureHandLayoutSnapshot(info.cardId);
         vibrateMobile(16);
         setDraggingState({
           type: 'hand',
@@ -733,14 +803,20 @@ export default function GameTable({
       }
 
       // Highlight active drop target smoothly
-      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 20)) {
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 22)) {
         setHoverZoneSmooth('discard');
-      } else if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 16)) {
+        setDropTargetSmooth(null);
+      } else if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 18)) {
         setHoverZoneSmooth('show');
-      } else if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 16)) {
+        setDropTargetSmooth(null);
+      } else if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 20)) {
         setHoverZoneSmooth('new-group');
+        setDropTargetSmooth(null);
       } else {
         setHoverZoneSmooth(null);
+        // Live between-card insertion slot detection!
+        const target = computeHandDropTarget(ev.clientX, ev.clientY);
+        setDropTargetSmooth(target);
       }
     };
 
@@ -750,8 +826,11 @@ export default function GameTable({
       window.removeEventListener('pointercancel', onPointerUp);
 
       const info = dragInfoRef.current;
+      const finalDropTarget = dropTargetRef.current || (info?.isDragging ? computeHandDropTarget(ev.clientX, ev.clientY) : null);
       dragInfoRef.current = null;
+      dragLayoutSnapshotRef.current = null;
       setHoverZoneSmooth(null);
+      setDropTargetSmooth(null);
 
       if (!info) return;
 
@@ -764,39 +843,26 @@ export default function GameTable({
       setDraggingState(null);
 
       // 1. Dropped on Discard Pile (during Discard Phase)
-      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 22)) {
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 24)) {
         handleDiscard(info.cardId);
         return;
       }
 
       // 2. Dropped on SHOW HERE (during Discard Phase)
-      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 18)) {
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 20)) {
         requestDeclareShow(info.cardId);
         return;
       }
 
       // 3. Dropped on "+ New Group" zone -> split card into a new group!
-      if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 20)) {
+      if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 22)) {
         handleGroupSelected([info.cardId]);
         return;
       }
 
-      // 4. Dropped onto another Card or Group in the hand!
-      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
-      const cardEl = els.find(el => el.dataset && el.dataset.cardId && el.dataset.cardId !== info.cardId);
-      if (cardEl) {
-        const targetGroupIdx = Number(cardEl.dataset.groupIdx);
-        const targetCardIdx = Number(cardEl.dataset.cardIdx);
-        const r = cardEl.getBoundingClientRect();
-        const insertBefore = ev.clientX < r.left + r.width / 2;
-        handleMoveCard(info.cardId, targetGroupIdx, insertBefore ? targetCardIdx : targetCardIdx + 1);
-        return;
-      }
-
-      const groupEl = els.find(el => el.dataset && el.dataset.groupContainerIdx !== undefined);
-      if (groupEl) {
-        const targetGroupIdx = Number(groupEl.dataset.groupContainerIdx);
-        handleMoveCard(info.cardId, targetGroupIdx, -1);
+      // 4. Dropped into exact live between-card slot!
+      if (finalDropTarget) {
+        handleMoveCard(info.cardId, finalDropTarget.groupIdx, finalDropTarget.insertIdx, true);
       }
     };
 
@@ -1270,39 +1336,62 @@ export default function GameTable({
                 data-group-container-idx={groupIdx}
                 className="flex flex-col items-center flex-shrink-0"
               >
-                {/* Overlapping Cards Row inside this Group */}
-                <div className="flex items-end -space-x-[24px] sm:-space-x-[30px] landscape:-space-x-[24px] md:landscape:-space-x-[28px]">
-                  {group.map((card, cardIdx) => {
-                    const isSelected = selectedCardIds.includes(card.id);
-                    const isBeingDragged = draggingState?.type === 'hand' && draggingState.cardId === card.id;
-                    const cardIsJoker = isCardJoker(card, room?.wildJoker);
-                    const isNewCard = isDiscardPhase && card.id === drawnCardObj?.id;
+                {/* Overlapping Cards Row inside this Group (Live gap spread & glowing gold bar when dragging!) */}
+                <div className="flex items-end -space-x-[24px] sm:-space-x-[30px] landscape:-space-x-[24px] md:landscape:-space-x-[28px] relative">
+                  {(() => {
+                    const draggedId = draggingState?.type === 'hand' ? draggingState.cardId : null;
+                    const nonDraggedCount = group.filter(c => c.id !== draggedId).length;
+                    const isTargetGroup = dropTarget && dropTarget.groupIdx === groupIdx;
+                    let nonDraggedCounter = 0;
 
                     return (
-                      <div
-                        key={card.id}
-                        data-card-id={card.id}
-                        data-group-idx={groupIdx}
-                        data-card-idx={cardIdx}
-                        onPointerDown={(e) => handleHandCardPointerDown(e, card, groupIdx)}
-                        className={`relative flex-shrink-0 touch-none cursor-grab active:cursor-grabbing transition-transform duration-150 ${
-                          isBeingDragged
-                            ? 'opacity-25 scale-95 z-0'
-                            : isSelected
-                            ? 'z-50'
-                            : 'z-10'
-                        } ${isNewCard && !isBeingDragged ? 'animate-card-draw' : ''}`}
-                      >
-                        <CardView
-                          card={card}
-                          isSelected={isSelected && !isBeingDragged}
-                          isJoker={cardIsJoker && canSeeJoker}
-                          isNewlyDrawn={isNewCard}
-                          size="md"
-                        />
-                      </div>
+                      <>
+                        {group.map((card, cardIdx) => {
+                          const isSelected = selectedCardIds.includes(card.id);
+                          const isBeingDragged = draggedId === card.id;
+                          const cardIsJoker = isCardJoker(card, room?.wildJoker);
+                          const isNewCard = isDiscardPhase && card.id === drawnCardObj?.id;
+
+                          const currentNonDraggedIdx = isBeingDragged ? -1 : nonDraggedCounter++;
+                          const showInsertBarBefore = isTargetGroup && !isBeingDragged && dropTarget.insertIdx === currentNonDraggedIdx;
+
+                          return (
+                            <React.Fragment key={card.id}>
+                              {showInsertBarBefore && (
+                                <div className="w-1.5 h-[80px] sm:h-[94px] rounded-full bg-amber-400 shadow-[0_0_14px_#fbbf24] z-[70] !ml-1.5 !mr-2 flex-shrink-0 animate-pulse pointer-events-none" />
+                              )}
+                              <div
+                                data-card-id={card.id}
+                                data-group-idx={groupIdx}
+                                data-card-idx={cardIdx}
+                                onPointerDown={(e) => handleHandCardPointerDown(e, card, groupIdx)}
+                                className={`relative flex-shrink-0 touch-none cursor-grab active:cursor-grabbing transition-all duration-150 ${
+                                  isBeingDragged
+                                    ? 'opacity-20 scale-90 z-0'
+                                    : isSelected
+                                    ? 'z-50'
+                                    : 'z-10'
+                                } ${showInsertBarBefore ? '!ml-0' : ''} ${isNewCard && !isBeingDragged ? 'animate-card-draw' : ''}`}
+                              >
+                                <CardView
+                                  card={card}
+                                  isSelected={isSelected && !isBeingDragged}
+                                  isJoker={cardIsJoker && canSeeJoker}
+                                  isNewlyDrawn={isNewCard}
+                                  size="md"
+                                />
+                              </div>
+                            </React.Fragment>
+                          );
+                        })}
+
+                        {/* Glowing insertion bar at the very end of the group */}
+                        {isTargetGroup && dropTarget.insertIdx >= nonDraggedCount && (
+                          <div className="w-1.5 h-[80px] sm:h-[94px] rounded-full bg-amber-400 shadow-[0_0_14px_#fbbf24] z-[70] !ml-2 flex-shrink-0 animate-pulse pointer-events-none" />
+                        )}
+                      </>
                     );
-                  })}
+                  })()}
                 </div>
 
                 {/* UNDERNEATH GROUP LABEL BAR */}
