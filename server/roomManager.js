@@ -197,6 +197,19 @@ export function startRound(roomCode) {
   return { room };
 }
 
+// Automatically shuffle all discarded cards (keeping top card) back into deck whenever deck runs out
+function ensureDeckReplenished(room) {
+  if (!room || room.deck.length > 0) return;
+  if (room.discardPile.length > 1) {
+    const reshuffled = reshuffleDiscardPileIntoDeck(room.discardPile);
+    room.deck = reshuffled.newDeck;
+    room.discardPile = reshuffled.newDiscardPile;
+  } else {
+    // Fallback fresh shoe if virtually all cards are held in hands
+    room.deck = createShoe(room.settings?.deckCount || 2);
+  }
+}
+
 export function playerDrawCard({ roomCode, playerId, source }) {
   const room = getRoom(roomCode);
   if (!room || room.state !== 'playing') return { error: 'Game not in playing state' };
@@ -213,25 +226,10 @@ export function playerDrawCard({ roomCode, playerId, source }) {
     if (room.discardPile.length === 0) return { error: 'Discard pile is empty' };
     drawnCard = room.discardPile.pop();
   } else {
-    // Closed deck
-    if (room.deck.length === 0) {
-      // Reshuffle discard pile except top card
-      if (room.discardPile.length <= 1) {
-        // Fallback: create fresh deck if shoe completely exhausted
-        const extraShoe = createShoe(room.settings?.deckCount || 2);
-        room.deck = extraShoe;
-      } else {
-        const top = room.discardPile.pop();
-        room.deck = [...room.discardPile];
-        // Fisher-yates
-        for (let i = room.deck.length - 1; i > 0; i--) {
-          const j = Math.floor(Math.random() * (i + 1));
-          [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]];
-        }
-        room.discardPile = [top];
-      }
-    }
+    // Closed deck — auto-reshuffle discarded cards before AND immediately after drawing if deck empties!
+    ensureDeckReplenished(room);
     drawnCard = room.deck.pop();
+    ensureDeckReplenished(room);
   }
 
   player.hand.push(drawnCard);
@@ -471,21 +469,9 @@ export function handlePlayerTurnTimeout(roomCode) {
     // 1. If still in draw phase, auto-draw a card from the closed deck
     let drawnCard = null;
     if (room.turnPhase === 'draw') {
-      if (room.deck.length === 0) {
-        if (room.discardPile.length <= 1) {
-          const extraShoe = createShoe(room.settings?.deckCount || 2);
-          room.deck = extraShoe;
-        } else {
-          const top = room.discardPile.pop();
-          room.deck = [...room.discardPile];
-          for (let i = room.deck.length - 1; i > 0; i--) {
-            const j = Math.floor(Math.random() * (i + 1));
-            [room.deck[i], room.deck[j]] = [room.deck[j], room.deck[i]];
-          }
-          room.discardPile = [top];
-        }
-      }
+      ensureDeckReplenished(room);
       drawnCard = room.deck.pop();
+      ensureDeckReplenished(room);
       player.hand.push(drawnCard);
 
       // Add to player groups safely on the right

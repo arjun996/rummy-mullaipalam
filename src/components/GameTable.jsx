@@ -1092,9 +1092,8 @@ export default function GameTable({
                   className="relative z-10 flex flex-col items-center touch-none"
                 >
                   <CardBack
-                    count={room?.deckCount ?? 50}
                     isActive={isDrawPhase}
-                    className={`w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17 ${
+                    className={`w-[50px] h-[72px] sm:w-[58px] sm:h-[82px] ${
                       isDrawPhase ? 'animate-pulse cursor-grab active:cursor-grabbing' : ''
                     }`}
                   />

@@ -162,12 +162,7 @@ export function CardBack({ count, isActive = false, onClick, className = '' }) {
         }}
       >
         <div className="w-8 h-11 sm:w-10 sm:h-14 rounded-md border border-rose-200/80 bg-rose-950/55 flex flex-col items-center justify-center shadow-inner">
-          <span className="text-amber-300 text-sm sm:text-base leading-none drop-shadow">♛</span>
-          {count !== undefined && (
-            <span className="text-[10px] sm:text-xs font-black text-white mt-0.5 leading-none">
-              {count}
-            </span>
-          )}
+          <span className="text-amber-300 text-base sm:text-lg leading-none drop-shadow">♛</span>
         </div>
       </div>
     </div>

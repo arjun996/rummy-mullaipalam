@@ -141,17 +141,23 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
             next.topDiscard = next.discardPile[next.discardPile.length - 1] || null;
           } else {
             next.deck = [...next.deck];
-            if (next.deck.length > 0) {
-              drawn = next.deck.pop();
-            } else if (next.discardPile.length > 1) {
+            if (next.deck.length === 0) {
+              if (next.discardPile.length > 1) {
+                const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
+                next.deck = reshuffled.newDeck;
+                next.discardPile = reshuffled.newDiscardPile;
+                next.topDiscard = reshuffled.topDiscard;
+              } else {
+                next.deck = createShoe(next.settings?.deckCount || 2);
+              }
+            }
+            drawn = next.deck.pop();
+            // Immediately auto-replenish if deck just hit 0 so draw pile NEVER runs empty!
+            if (next.deck.length === 0 && next.discardPile.length > 1) {
               const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
               next.deck = reshuffled.newDeck;
               next.discardPile = reshuffled.newDiscardPile;
               next.topDiscard = reshuffled.topDiscard;
-              drawn = next.deck.pop();
-            } else {
-              next.deck = createShoe(next.settings?.deckCount || 2);
-              drawn = next.deck.pop();
             }
           }
 
@@ -243,24 +249,26 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           next.topDiscard = next.discardPile[next.discardPile.length - 1] || null;
         }
       } else {
-        if (next.deck.length > 0) {
-          drawn = next.deck.pop();
-          next.deckCount = next.deck.length;
-        } else if (next.discardPile.length > 1) {
-          // Deck empty! Reshuffle discard pile into new deck!
+        next.deck = [...next.deck];
+        if (next.deck.length === 0) {
+          if (next.discardPile.length > 1) {
+            const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
+            next.deck = reshuffled.newDeck;
+            next.discardPile = reshuffled.newDiscardPile;
+            next.topDiscard = reshuffled.topDiscard;
+          } else {
+            next.deck = createShoe(next.settings?.deckCount || 2);
+          }
+        }
+        drawn = next.deck.pop();
+        // Immediately auto-replenish from discarded cards if deck just emptied
+        if (next.deck.length === 0 && next.discardPile.length > 1) {
           const reshuffled = reshuffleDiscardPileIntoDeck(next.discardPile);
           next.deck = reshuffled.newDeck;
           next.discardPile = reshuffled.newDiscardPile;
           next.topDiscard = reshuffled.topDiscard;
-          drawn = next.deck.pop();
-          next.deckCount = next.deck.length;
-        } else {
-          // Fresh shoe fallback so game never gets stuck
-          const extraShoe = createShoe(next.settings?.deckCount || 2);
-          next.deck = extraShoe;
-          drawn = next.deck.pop();
-          next.deckCount = next.deck.length;
         }
+        next.deckCount = next.deck.length;
       }
 
       if (drawn) {
