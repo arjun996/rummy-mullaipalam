@@ -1235,17 +1235,7 @@ export default function GameTable({
           </div>
         </div>
 
-        {/* FLOATING AUTO SET (bottom-right open space) & SUIT SORT (bottom-left open space) — 100% clear of all players! */}
-        <button
-          type="button"
-          onClick={handleSuitSort}
-          className="absolute left-2 sm:left-3 bottom-0.5 sm:bottom-1 z-30 flex items-center gap-1 px-2.5 h-8 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
-          title="Suit Sort: സ്യൂട്ട് അനുസരിച്ച് ക്രമീകരിക്കുക"
-        >
-          <RotateCcw className="w-3.5 h-3.5 text-sky-300" />
-          <span className="text-[9.5px] font-black tracking-wide text-slate-100 uppercase">Sort</span>
-        </button>
-
+        {/* FLOATING AUTO SET BUTTON (Bottom-right open free space, 100% clear of all players!) */}
         <button
           type="button"
           onClick={handleAutoGroup}

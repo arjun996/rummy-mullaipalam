@@ -216,6 +216,7 @@ export default function CardView({
   const textColor = isRed ? 'text-[#d91a21]' : 'text-[#111827]';
   const isCourt = card.rank === 'K' || card.rank === 'Q' || card.rank === 'J';
   const isWildCard = isJoker && !isPrinted;
+  const isAnyJoker = isWildCard || isPrinted;
 
   return (
     <div
@@ -224,11 +225,13 @@ export default function CardView({
         relative rounded-lg select-none transition-all duration-150 box-border overflow-hidden
         ${sizeClasses}
         ${isWildCard
-          ? 'bg-gradient-to-b from-[#eef3ff] via-[#e4ecff] to-[#d9e5ff] border border-indigo-300'
+          ? 'bg-gradient-to-b from-[#fffbeb] via-[#fef08a] to-[#fde047] border-2 border-amber-500 ring-2 ring-amber-300/80 shadow-[0_0_16px_rgba(250,204,21,0.7)]'
+          : isPrinted
+          ? 'bg-gradient-to-b from-[#fefce8] via-[#f5e8ff] to-[#e9d5ff] border-2 border-amber-400 ring-2 ring-amber-300/75 shadow-[0_0_16px_rgba(250,204,21,0.65)]'
           : 'bg-gradient-to-b from-[#ffffff] via-[#fdfdfd] to-[#f3f3f1] border border-slate-300'
         }
         ${!disabled ? 'cursor-pointer active:scale-[0.98]' : 'cursor-default'}
-        ${isSelected ? 'card-selected ring-2 ring-sky-400' : 'shadow-[0_3px_8px_rgba(0,0,0,0.45)]'}
+        ${isSelected ? 'card-selected ring-2 ring-sky-400' : isAnyJoker ? '' : 'shadow-[0_3px_8px_rgba(0,0,0,0.45)]'}
         ${isNewlyDrawn ? 'ring-2 ring-emerald-400 shadow-[0_0_14px_rgba(16,185,129,0.75)]' : ''}
         ${highlight ? 'ring-2 ring-amber-400' : ''}
         ${className}
