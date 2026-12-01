@@ -592,7 +592,7 @@ function endRound(room, winnerId, reason) {
   }
 }
 
-// Update player grouping slots
+// Update player grouping slots (Server-authoritative: NEVER lose a newly drawn card or resurrect a discarded card!)
 export function updatePlayerGroups({ roomCode, playerId, groups }) {
   const room = getRoom(roomCode);
   if (!room) return { error: 'Room not found' };
@@ -600,14 +600,49 @@ export function updatePlayerGroups({ roomCode, playerId, groups }) {
   const player = room.players.find(p => p.id === playerId);
   if (!player) return { error: 'Player not found' };
 
-  player.groups = groups;
-  player.hand = groups.flat();
+  if (!Array.isArray(groups)) return { error: 'Invalid groups' };
 
-  // User requirement: Check if player arranged a pure sequence before their turn!
-  // If holding 13 cards and pure sequence formed, unlock joker immediately.
+  // Build authoritative map of cards actually in player's hand on the server
+  const handById = new Map();
+  for (const card of player.hand) {
+    handById.set(card.id, card);
+  }
+
+  const seenIds = new Set();
+  const sanitizedGroups = [];
+
+  for (const g of groups) {
+    if (!Array.isArray(g)) continue;
+    const validCards = [];
+    for (const c of g) {
+      if (c && c.id && handById.has(c.id) && !seenIds.has(c.id)) {
+        validCards.push(handById.get(c.id));
+        seenIds.add(c.id);
+      }
+    }
+    if (validCards.length > 0) {
+      sanitizedGroups.push(validCards);
+    }
+  }
+
+  // If server hand has any card missing from client's stale groups (e.g. race with draw_card), preserve it!
+  const missingCards = [];
+  for (const card of player.hand) {
+    if (!seenIds.has(card.id)) {
+      missingCards.push(card);
+    }
+  }
+  if (missingCards.length > 0) {
+    sanitizedGroups.push(missingCards);
+  }
+
+  player.groups = sanitizedGroups;
+  player.hand = sanitizedGroups.flat();
+
+  // Check if player arranged a pure sequence before their turn (13 cards -> unlock blind joker)
   let justUnlockedJoker = false;
   if (room.settings.jokerMode === 'blind' && !player.hasUnlockedJoker) {
-    if (player.hand.length === 13 && groups.some(g => isPureSequence(g, room.wildJoker))) {
+    if (player.hand.length === 13 && sanitizedGroups.some(g => isPureSequence(g, room.wildJoker))) {
       player.hasUnlockedJoker = true;
       justUnlockedJoker = true;
     }

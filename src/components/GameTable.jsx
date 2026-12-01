@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import CardView, { CardBack } from './CardView';
 import {
   isCardJoker,
@@ -34,7 +34,8 @@ import {
   AlertTriangle,
   ChevronLeft,
   ChevronRight,
-  Layers
+  Layers,
+  Plus
 } from 'lucide-react';
 
 // Circular Avatar with Live Animated SVG Countdown Timer Ring
@@ -45,7 +46,8 @@ function AvatarTimerRing({
   timeLeft = 30,
   totalTime = 30,
   size = 46,
-  isMe = false
+  isMe = false,
+  disconnected = false
 }) {
   const strokeWidth = 3.5;
   const radius = (size - strokeWidth) / 2;
@@ -62,10 +64,9 @@ function AvatarTimerRing({
 
   return (
     <div
-      className="relative flex items-center justify-center flex-shrink-0 select-none"
+      className={`relative flex items-center justify-center flex-shrink-0 select-none ${disconnected ? 'opacity-60' : ''}`}
       style={{ width: size, height: size }}
     >
-      {/* Background & Progress Ring */}
       <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-md" viewBox={`0 0 ${size} ${size}`}>
         <circle
           cx={size / 2}
@@ -91,12 +92,9 @@ function AvatarTimerRing({
         )}
       </svg>
 
-      {/* Inner Avatar Emblem */}
       <div
         className={`relative z-10 flex flex-col items-center justify-center rounded-full leading-none ${
-          isMe
-            ? 'text-amber-300 font-black'
-            : 'text-white font-bold'
+          isMe ? 'text-amber-300 font-black' : 'text-white font-bold'
         }`}
       >
         <span className={`${isMe ? 'text-[11px] sm:text-xs tracking-wider' : 'text-sm sm:text-base'}`}>
@@ -137,7 +135,6 @@ function getOpponentSeatClass(idx, total) {
     if (idx === 2) return 'top-[3%] right-[24%] translate-x-1/2 -translate-y-1/2';
     return 'top-[48%] right-0 translate-x-1/2 -translate-y-1/2';
   }
-  // 5+ opponents
   const positions = [
     'top-[50%] left-0 -translate-x-1/2 -translate-y-1/2',
     'top-[6%] left-[18%] -translate-x-1/2 -translate-y-1/2',
@@ -180,6 +177,10 @@ export default function GameTable({
   const [newlyDrawnCardId, setNewlyDrawnCardId] = useState(null);
   const [validationToast, setValidationToast] = useState(null);
 
+  // Safe In-App Confirmation Modals (Prevent accidental Wrong Show drops & mobile JS freezes!)
+  const [showConfirmModal, setShowConfirmModal] = useState(null); // { cardId, card, isValid, points }
+  const [showDropConfirmModal, setShowDropConfirmModal] = useState(false);
+
   // Leave & Add Player Modal States
   const [showLeaveModal, setShowLeaveModal] = useState(false);
   const [showAddPlayerModal, setShowAddPlayerModal] = useState(false);
@@ -187,6 +188,19 @@ export default function GameTable({
   const [newPlayerScoreMode, setNewPlayerScoreMode] = useState('max');
   const [newPlayerCustomScore, setNewPlayerCustomScore] = useState(0);
   const [newPlayerIsBot, setNewPlayerIsBot] = useState(false);
+
+  // ------------------------------------------------------------------
+  // 60FPS LAG-FREE POINTER DRAG-AND-DROP (Works on Mobile Touch & Mouse!)
+  // ------------------------------------------------------------------
+  const [draggingState, setDraggingState] = useState(null); // { type: 'hand' | 'deck' | 'discard', card, fromGroupIndex, cardId }
+  const [hoverZone, setHoverZone] = useState(null); // 'discard' | 'show' | 'new-group' | 'hand' | null
+  const dragGhostRef = useRef(null);
+  const dragInfoRef = useRef(null);
+  const hoverZoneRef = useRef(null);
+  const discardZoneRef = useRef(null);
+  const showZoneRef = useRef(null);
+  const newGroupZoneRef = useRef(null);
+  const handContainerRef = useRef(null);
 
   // Fullscreen Landscape Toggle
   const toggleFullscreen = () => {
@@ -201,7 +215,7 @@ export default function GameTable({
     }
   };
 
-  // Turn Timer Countdown
+  // Clock-Skew-Free Turn Timer Countdown (Synced directly to server's turnRemainingMs!)
   const turnTimeoutSec = Number(room?.turnTimeoutSeconds || room?.settings?.turnTimeout || 30);
   const [timeLeft, setTimeLeft] = useState(turnTimeoutSec);
 
@@ -211,28 +225,29 @@ export default function GameTable({
       return;
     }
 
-    const calcRemaining = () => {
-      const now = Date.now();
-      const startTime = room?.turnStartTime || now;
-      const elapsed = Math.floor((now - startTime) / 1000);
-      return Math.max(0, turnTimeoutSec - elapsed);
+    // Use server-computed remaining ms if available (eliminates phone clock skew!)
+    const initialRemainingMs =
+      typeof room?.turnRemainingMs === 'number'
+        ? room.turnRemainingMs
+        : Math.max(0, turnTimeoutSec * 1000 - Math.max(0, Date.now() - (room?.turnStartTime || Date.now())));
+
+    const localDeadline = Date.now() + initialRemainingMs;
+
+    const updateRemaining = () => {
+      const remSec = Math.max(0, Math.ceil((localDeadline - Date.now()) / 1000));
+      setTimeLeft(prev => {
+        if (isMyTurn && remSec <= 5 && remSec > 0 && remSec !== prev) {
+          playTimerTickSound();
+          vibrateMobile(25);
+        }
+        return remSec;
+      });
     };
 
-    setTimeLeft(calcRemaining());
-
-    const interval = setInterval(() => {
-      setTimeLeft(prev => {
-        const next = Math.max(0, prev - 1);
-        if (isMyTurn && next <= 5 && next > 0) {
-          playTimerTickSound();
-          vibrateMobile(30);
-        }
-        return next;
-      });
-    }, 1000);
-
+    updateRemaining();
+    const interval = setInterval(updateRemaining, 500);
     return () => clearInterval(interval);
-  }, [room?.turnStartTime, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn]);
+  }, [room?.turnStartTime, room?.turnRemainingMs, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn]);
 
   // Reset selection when entering draw phase
   useEffect(() => {
@@ -256,7 +271,7 @@ export default function GameTable({
     [playerGroups, room?.wildJoker]
   );
 
-  // Assign authentic Indian Rummy labels to each group ("1st Life", "2nd Life", "Impure Sequence", "Set", or points)
+  // Assign authentic Indian Rummy labels to each group
   const groupBadges = useMemo(() => {
     let pureSeen = 0;
     let secondLifeAssigned = false;
@@ -266,9 +281,7 @@ export default function GameTable({
 
       if (type === 'pure_seq') {
         pureSeen += 1;
-        if (pureSeen === 1) {
-          return { label: '1st Life', status: 'valid', type };
-        }
+        if (pureSeen === 1) return { label: '1st Life', status: 'valid', type };
         if (!secondLifeAssigned) {
           secondLifeAssigned = true;
           return { label: '2nd Life', status: 'valid', type };
@@ -296,7 +309,6 @@ export default function GameTable({
         };
       }
 
-      // Invalid / Ungrouped cards
       const deadwoodPts = group.reduce((sum, c) => {
         if (isCardJoker(c, room?.wildJoker)) return sum;
         return sum + (RANK_VALUES[c.rank] || 0);
@@ -339,18 +351,18 @@ export default function GameTable({
     setTimeout(() => setValidationToast(null), 3000);
   };
 
-  // Toggle Card Selection (pops card upward smoothly!)
+  // Toggle Card Selection
   const handleCardClick = (card) => {
     setSelectedCardIds(prev => {
       if (prev.includes(card.id)) {
         return prev.filter(id => id !== card.id);
       }
-      vibrateMobile(18);
+      vibrateMobile(15);
       return [...prev, card.id];
     });
   };
 
-  // Helper: Sort cards nicely if they form a sequence
+  // Sort cards cleanly when forming a sequence
   const sortGroupNicely = (cards) => {
     const evalType = evaluateGroup(cards, room?.wildJoker);
     if (evalType === 'pure_seq' || evalType === 'impure_seq') {
@@ -371,36 +383,36 @@ export default function GameTable({
     return cards;
   };
 
-  // GROUP BUTTON: Pulls selected cards into a brand-new group cleanly (classic Rummy app UX!)
-  const handleGroupSelected = () => {
-    if (selectedCardIds.length === 0) return;
+  // GROUP BUTTON: Pulls selected cards into a brand-new group cleanly
+  const handleGroupSelected = (forcedIds = null) => {
+    const ids = forcedIds || selectedCardIds;
+    if (ids.length === 0) return;
 
     const allCards = playerGroups.flat();
     const selectedCards = [];
-    for (const id of selectedCardIds) {
+    for (const id of ids) {
       const found = allCards.find(c => c.id === id);
       if (found) selectedCards.push(found);
     }
     if (selectedCards.length === 0) return;
 
     const remainingGroups = playerGroups
-      .map(g => g.filter(c => !selectedCardIds.includes(c.id)))
+      .map(g => g.filter(c => !ids.includes(c.id)))
       .filter(g => g.length > 0);
 
     const arrangedNewGroup = sortGroupNicely(selectedCards);
     const evalType = evaluateGroup(arrangedNewGroup, room?.wildJoker);
 
-    // Put valid sets/sequences towards the left, partial/custom groups on the right
     let nextGroups;
     if (evalType !== 'invalid') {
       playWinSound();
-      vibrateMobile(45);
+      vibrateMobile(40);
       nextGroups = [arrangedNewGroup, ...remainingGroups];
       const lbl = evalType === 'pure_seq' ? '1st Life / Pure Sequence' : evalType === 'impure_seq' ? 'Sequence' : 'Set';
       showToast('success', `✅ ${lbl} രൂപീകരിച്ചു!`);
     } else {
       playDrawSound();
-      vibrateMobile(25);
+      vibrateMobile(20);
       nextGroups = [...remainingGroups, arrangedNewGroup];
     }
 
@@ -408,7 +420,7 @@ export default function GameTable({
     onUpdateGroups(nextGroups);
   };
 
-  // Move selected card(s) into a specific target group (at optional insertIndex)
+  // Move card(s) into a specific target group at optional insertIndex
   const handleMoveCard = (cardId, toGroupIndex, insertIndex = -1) => {
     const idsToMove = selectedCardIds.includes(cardId) && selectedCardIds.length > 0
       ? selectedCardIds
@@ -425,14 +437,26 @@ export default function GameTable({
     if (cardsToMove.length === 0) return;
 
     const updated = playerGroups.map((g, idx) => {
-      const filtered = g.filter(c => !idsToMove.includes(c.id));
-      if (idx !== toGroupIndex) return filtered;
+      if (idx !== toGroupIndex) {
+        return g.filter(c => !idsToMove.includes(c.id));
+      }
 
+      // Compute adjusted insert index if reordering within the same group
+      let adjustedIdx = insertIndex;
+      if (insertIndex >= 0) {
+        let removedBefore = 0;
+        for (let i = 0; i < Math.min(insertIndex, g.length); i++) {
+          if (idsToMove.includes(g[i].id)) removedBefore++;
+        }
+        adjustedIdx = Math.max(0, insertIndex - removedBefore);
+      }
+
+      const filtered = g.filter(c => !idsToMove.includes(c.id));
       const copy = [...filtered];
-      if (insertIndex === 0) {
+      if (adjustedIdx === 0) {
         copy.unshift(...cardsToMove);
-      } else if (insertIndex > 0 && insertIndex < copy.length) {
-        copy.splice(insertIndex, 0, ...cardsToMove);
+      } else if (adjustedIdx > 0 && adjustedIdx < copy.length) {
+        copy.splice(adjustedIdx, 0, ...cardsToMove);
       } else {
         copy.push(...cardsToMove);
       }
@@ -440,12 +464,12 @@ export default function GameTable({
     }).filter(g => g.length > 0);
 
     playDrawSound();
-    vibrateMobile(25);
+    vibrateMobile(20);
     setSelectedCardIds([]);
     onUpdateGroups(updated);
   };
 
-  // Shift a single selected card left or right cleanly (great for mobile touch!)
+  // Shift a single selected card left or right cleanly
   const handleShiftSelectedCard = (direction) => {
     if (selectedCardIds.length !== 1) return;
     const targetId = selectedCardIds[0];
@@ -485,73 +509,8 @@ export default function GameTable({
     }
 
     const cleaned = newGroups.filter(g => g.length > 0);
-    vibrateMobile(18);
+    vibrateMobile(15);
     onUpdateGroups(cleaned);
-  };
-
-  // Drag and Drop Handlers
-  const handleDragStart = (e, cardId, fromGroupIndex) => {
-    try {
-      e.dataTransfer.setData('text/plain', JSON.stringify({ cardId, fromGroupIndex }));
-      e.dataTransfer.effectAllowed = 'move';
-    } catch {}
-    if (!selectedCardIds.includes(cardId)) {
-      setSelectedCardIds([cardId]);
-    }
-  };
-
-  const handleDropOnCard = (e, toGroupIndex, toCardIndex) => {
-    e.preventDefault();
-    e.stopPropagation();
-    let cardId = null;
-    try {
-      const raw = e.dataTransfer.getData('text/plain');
-      if (raw) cardId = JSON.parse(raw).cardId;
-    } catch {}
-    if (!cardId && selectedCardIds.length > 0) {
-      cardId = selectedCardIds[selectedCardIds.length - 1];
-    }
-    if (!cardId) return;
-
-    const rect = e.currentTarget.getBoundingClientRect();
-    const isLeftHalf = (e.clientX - rect.left) < rect.width / 2;
-    handleMoveCard(cardId, toGroupIndex, isLeftHalf ? toCardIndex : toCardIndex + 1);
-  };
-
-  const handleDropOnGroup = (e, toGroupIndex) => {
-    e.preventDefault();
-    e.stopPropagation();
-    let cardId = null;
-    try {
-      const raw = e.dataTransfer.getData('text/plain');
-      if (raw) cardId = JSON.parse(raw).cardId;
-    } catch {}
-    if (!cardId && selectedCardIds.length > 0) {
-      cardId = selectedCardIds[selectedCardIds.length - 1];
-    }
-    if (cardId) {
-      handleMoveCard(cardId, toGroupIndex, -1);
-    }
-  };
-
-  const handleDropOnDiscard = (e) => {
-    e.preventDefault();
-    if (!isDiscardPhase) return;
-    let targetId = selectedCardIds[selectedCardIds.length - 1];
-    try {
-      const raw = e.dataTransfer.getData('text/plain');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (parsed.cardId) targetId = parsed.cardId;
-      }
-    } catch {}
-    if (targetId) {
-      playDiscardSound();
-      vibrateMobile(40);
-      onDiscardCard(targetId);
-      setSelectedCardIds([]);
-      setNewlyDrawnCardId(null);
-    }
   };
 
   const handleExitMatch = () => {
@@ -573,13 +532,9 @@ export default function GameTable({
     if (!isDrawPhase) {
       if (isDiscardPhase && source === 'discard') {
         if (cardIdToDiscard) {
-          handleDiscard();
+          handleDiscard(cardIdToDiscard);
         } else if (drawnCardObj) {
-          playDiscardSound();
-          vibrateMobile(40);
-          onDiscardCard(drawnCardObj.id);
-          setNewlyDrawnCardId(null);
-          setSelectedCardIds([]);
+          handleDiscard(drawnCardObj.id);
         } else {
           showToast('error', 'ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
         }
@@ -587,7 +542,7 @@ export default function GameTable({
       return;
     }
     playDrawSound();
-    vibrateMobile(30);
+    vibrateMobile(28);
     const drawnId = onDrawCard(source);
     if (drawnId) {
       setNewlyDrawnCardId(drawnId);
@@ -595,15 +550,15 @@ export default function GameTable({
   };
 
   // Discard Card
-  const handleDiscard = () => {
+  const handleDiscard = (forcedCardId = null) => {
     if (!isDiscardPhase) return;
-    const targetId = cardIdToDiscard || drawnCardObj?.id;
+    const targetId = forcedCardId || cardIdToDiscard || drawnCardObj?.id;
     if (!targetId) {
       showToast('error', 'ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
       return;
     }
     playDiscardSound();
-    vibrateMobile(40);
+    vibrateMobile(35);
     onDiscardCard(targetId);
     setSelectedCardIds([]);
     setNewlyDrawnCardId(null);
@@ -614,30 +569,248 @@ export default function GameTable({
     if (!me?.hand) return;
     const sortedGroups = autoGroupCards(me.hand, room?.wildJoker);
     playDrawSound();
-    vibrateMobile(25);
+    vibrateMobile(22);
     onUpdateGroups(sortedGroups);
     setSelectedCardIds([]);
   };
 
-  // Drop Round
-  const handleDrop = () => {
-    if (!isDrawPhase) return;
-    const dropPts = me?.turnsPlayedThisRound === 0 ? room?.settings?.firstDrop : room?.settings?.middleDrop;
-    if (window.confirm(`Are you sure you want to Drop this round for ${dropPts} points? (ഡ്രോപ്പ് ചെയ്യണോ?)`)) {
-      playDropSound();
-      onDropRound();
-    }
-  };
-
-  // Declare / Show
-  const handleDeclare = (forcedCardId) => {
+  // Safe Show Request (Checks remaining 13 cards & asks confirmation so nobody accidentally gets Wrong Show dropped!)
+  const requestDeclareShow = (forcedCardId = null) => {
     const targetCardId = forcedCardId || cardIdToDiscard || (isDiscardPhase ? drawnCardObj?.id : null);
     if (!targetCardId) {
       showToast('error', 'ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്യുക (Select 1 card to discard & Show)');
       return;
     }
-    onDeclareHand(targetCardId);
+
+    const card = me?.hand?.find(c => c.id === targetCardId);
+    const remainingGroups = playerGroups
+      .map(g => g.filter(c => c.id !== targetCardId))
+      .filter(g => g.length > 0);
+    const simulatedEval = calculateHandScore(remainingGroups, room?.wildJoker);
+
+    setShowConfirmModal({
+      cardId: targetCardId,
+      card,
+      isValid: simulatedEval.isValidDeclare,
+      points: simulatedEval.points
+    });
+  };
+
+  const confirmDeclareShow = () => {
+    if (!showConfirmModal) return;
+    const { cardId } = showConfirmModal;
+    setShowConfirmModal(null);
+    onDeclareHand(cardId);
     setSelectedCardIds([]);
+    setNewlyDrawnCardId(null);
+  };
+
+  // ------------------------------------------------------------------
+  // POINTER EVENT ENGINE FOR LAG-FREE MOBILE TOUCH & MOUSE DRAGGING
+  // ------------------------------------------------------------------
+  const isPointInsideRect = (x, y, el, pad = 12) => {
+    if (!el) return false;
+    const r = el.getBoundingClientRect();
+    return x >= r.left - pad && x <= r.right + pad && y >= r.top - pad && y <= r.bottom + pad;
+  };
+
+  const setHoverZoneSmooth = (nextZone) => {
+    if (hoverZoneRef.current !== nextZone) {
+      hoverZoneRef.current = nextZone;
+      setHoverZone(nextZone);
+    }
+  };
+
+  // Start Pointer Drag on a Hand Card
+  const handleHandCardPointerDown = (e, card, groupIdx) => {
+    if (e.button !== undefined && e.button !== 0) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragInfoRef.current = {
+      type: 'hand',
+      card,
+      cardId: card.id,
+      fromGroupIndex: groupIdx,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: rect.width / 2,
+      offsetY: rect.height / 2,
+      isDragging: false
+    };
+
+    const onPointerMove = (ev) => {
+      const info = dragInfoRef.current;
+      if (!info) return;
+
+      const dx = ev.clientX - info.startX;
+      const dy = ev.clientY - info.startY;
+
+      if (!info.isDragging) {
+        if (Math.hypot(dx, dy) < 9) return;
+        info.isDragging = true;
+        vibrateMobile(16);
+        setDraggingState({
+          type: 'hand',
+          card: info.card,
+          cardId: info.cardId,
+          fromGroupIndex: info.fromGroupIndex
+        });
+      }
+
+      // Direct GPU transform update — 0 React re-renders per pixel!
+      if (dragGhostRef.current) {
+        const tx = ev.clientX - info.offsetX;
+        const ty = ev.clientY - info.offsetY;
+        dragGhostRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(1.08) rotate(-3deg)`;
+      }
+
+      // Highlight active drop target smoothly
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 20)) {
+        setHoverZoneSmooth('discard');
+      } else if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 16)) {
+        setHoverZoneSmooth('show');
+      } else if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 16)) {
+        setHoverZoneSmooth('new-group');
+      } else {
+        setHoverZoneSmooth(null);
+      }
+    };
+
+    const onPointerUp = (ev) => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+
+      const info = dragInfoRef.current;
+      dragInfoRef.current = null;
+      setHoverZoneSmooth(null);
+
+      if (!info) return;
+
+      if (!info.isDragging) {
+        // Quick Tap -> toggle card pop-up selection!
+        handleCardClick(info.card);
+        return;
+      }
+
+      setDraggingState(null);
+
+      // 1. Dropped on Discard Pile (during Discard Phase)
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, discardZoneRef.current, 22)) {
+        handleDiscard(info.cardId);
+        return;
+      }
+
+      // 2. Dropped on SHOW HERE (during Discard Phase)
+      if (isDiscardPhase && isPointInsideRect(ev.clientX, ev.clientY, showZoneRef.current, 18)) {
+        requestDeclareShow(info.cardId);
+        return;
+      }
+
+      // 3. Dropped on "+ New Group" zone -> split card into a new group!
+      if (isPointInsideRect(ev.clientX, ev.clientY, newGroupZoneRef.current, 20)) {
+        handleGroupSelected([info.cardId]);
+        return;
+      }
+
+      // 4. Dropped onto another Card or Group in the hand!
+      const els = document.elementsFromPoint(ev.clientX, ev.clientY);
+      const cardEl = els.find(el => el.dataset && el.dataset.cardId && el.dataset.cardId !== info.cardId);
+      if (cardEl) {
+        const targetGroupIdx = Number(cardEl.dataset.groupIdx);
+        const targetCardIdx = Number(cardEl.dataset.cardIdx);
+        const r = cardEl.getBoundingClientRect();
+        const insertBefore = ev.clientX < r.left + r.width / 2;
+        handleMoveCard(info.cardId, targetGroupIdx, insertBefore ? targetCardIdx : targetCardIdx + 1);
+        return;
+      }
+
+      const groupEl = els.find(el => el.dataset && el.dataset.groupContainerIdx !== undefined);
+      if (groupEl) {
+        const targetGroupIdx = Number(groupEl.dataset.groupContainerIdx);
+        handleMoveCard(info.cardId, targetGroupIdx, -1);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+  };
+
+  // Start Pointer Drag-to-Draw on Closed Deck or Open Discard Pile (Tap OR Drag down to hand!)
+  const handlePilePointerDown = (e, source) => {
+    if (e.button !== undefined && e.button !== 0) return;
+
+    // If not draw phase, fall back to standard tap behavior (e.g. tap discard pile in discard phase)
+    if (!isDrawPhase) {
+      handleDraw(source);
+      return;
+    }
+
+    if (source === 'discard' && !room?.topDiscard) return;
+
+    const rect = e.currentTarget.getBoundingClientRect();
+    dragInfoRef.current = {
+      type: source,
+      card: source === 'discard' ? room.topDiscard : null,
+      startX: e.clientX,
+      startY: e.clientY,
+      offsetX: rect.width / 2,
+      offsetY: rect.height / 2,
+      isDragging: false
+    };
+
+    const onPointerMove = (ev) => {
+      const info = dragInfoRef.current;
+      if (!info) return;
+
+      const dx = ev.clientX - info.startX;
+      const dy = ev.clientY - info.startY;
+      if (!info.isDragging) {
+        if (Math.hypot(dx, dy) < 10) return;
+        info.isDragging = true;
+        vibrateMobile(16);
+        setDraggingState({
+          type: info.type,
+          card: info.card
+        });
+      }
+
+      if (dragGhostRef.current) {
+        const tx = ev.clientX - info.offsetX;
+        const ty = ev.clientY - info.offsetY;
+        dragGhostRef.current.style.transform = `translate3d(${tx}px, ${ty}px, 0) scale(1.06) rotate(3deg)`;
+      }
+
+      if (isPointInsideRect(ev.clientX, ev.clientY, handContainerRef.current, 30) || dy > 35) {
+        setHoverZoneSmooth('hand');
+      } else {
+        setHoverZoneSmooth(null);
+      }
+    };
+
+    const onPointerUp = (ev) => {
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+
+      const info = dragInfoRef.current;
+      dragInfoRef.current = null;
+      setHoverZoneSmooth(null);
+      setDraggingState(null);
+
+      if (!info) return;
+
+      const dy = ev.clientY - info.startY;
+      // Either a quick Tap OR dragged downward toward the hand -> Draw the card!
+      if (!info.isDragging || dy > 26 || isPointInsideRect(ev.clientX, ev.clientY, handContainerRef.current, 36)) {
+        handleDraw(source);
+      }
+    };
+
+    window.addEventListener('pointermove', onPointerMove, { passive: true });
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
   };
 
   const canSeeJoker = room?.wildJoker !== null;
@@ -646,16 +819,15 @@ export default function GameTable({
     ? (room?.settings?.firstDrop ?? 20)
     : (room?.settings?.middleDrop ?? 40);
 
-  const canShowNow = isDiscardPhase && (cardIdToDiscard || drawnCardObj);
+  const canShowNow = isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
   const canDiscardNow = isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
 
   return (
     <div className="flex-1 flex flex-col h-full w-full casino-room-bg overflow-hidden select-none relative text-white">
       {/* ================================================================
-          1. CLEAN FLOATING TOP CORNER CONTROLS (Zero clutter / congestion!)
+          1. CLEAN FLOATING TOP CORNER CONTROLS
          ================================================================ */}
       <div className="absolute top-0 inset-x-0 px-2.5 sm:px-4 py-1.5 flex items-center justify-between z-30 pointer-events-none">
-        {/* Top-Left: Back, Room Info, Joker Mode */}
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           <button
             type="button"
@@ -684,7 +856,6 @@ export default function GameTable({
           </span>
         </div>
 
-        {/* Top-Right: Sound, Scoreboard, +Player, Rotate */}
         <div className="flex items-center gap-1.5 pointer-events-auto">
           <button
             type="button"
@@ -723,7 +894,7 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          2. SHOW REVIEW BANNER (When someone declares)
+          2. SHOW REVIEW BANNER
          ================================================================ */}
       {room?.state === 'show_review' && (
         <div className="absolute top-11 inset-x-3 sm:inset-x-10 z-40 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-amber-950/95 border-2 border-amber-400 shadow-2xl flex items-center justify-between gap-3 backdrop-blur-md">
@@ -753,30 +924,27 @@ export default function GameTable({
           3. CENTER STAGE: CLASSIC CRIMSON OVAL CASINO TABLE & OPPONENTS
          ================================================================ */}
       <div className="flex-1 relative flex items-center justify-center px-6 sm:px-14 pt-9 sm:pt-11 pb-2 min-h-0">
-        {/* Oval Table Outer Metallic Bevel Rim */}
         <div className="relative w-full max-w-[780px] h-full max-h-[270px] sm:max-h-[340px] landscape:max-h-[235px] md:landscape:max-h-[310px] rounded-[999px] crimson-oval-rim p-[6px] sm:p-[9px] flex items-center justify-center">
-          {/* Inner Crimson Velvet Felt */}
           <div className="w-full h-full rounded-[999px] crimson-felt-surface relative flex items-center justify-center">
-            {/* Subtle Inner Oval Felt Line Decoration */}
             <div className="absolute inset-3 sm:inset-5 rounded-[999px] border border-amber-300/15 pointer-events-none" />
 
-            {/* OPPONENTS SEATED AROUND THE UPPER RIM OF THE OVAL */}
+            {/* OPPONENTS SEATED AROUND THE UPPER RIM */}
             {opponents.map((opp, idx) => {
               const isOppTurn = room.currentTurnPlayerId === opp.id;
               const isEliminated = room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints;
               const seatClass = getOpponentSeatClass(idx, opponents.length);
+              const isOffline = opp.connected === false && !opp.isBot;
 
               return (
                 <div
                   key={opp.id}
                   className={`absolute ${seatClass} z-20 flex flex-col items-center pointer-events-auto`}
                 >
-                  {/* Opponent Name Above Avatar */}
-                  <div className="px-2 py-[1px] rounded-full bg-black/70 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow">
-                    {opp.name}
+                  <div className="px-2 py-[1px] rounded-full bg-black/70 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow flex items-center gap-1">
+                    {isOffline && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
+                    <span className="truncate">{opp.name}</span>
                   </div>
 
-                  {/* Circular Avatar with Active Timer Ring */}
                   <div className={`rounded-full ${isEliminated || opp.status === 'dropped' ? 'opacity-55 grayscale' : ''}`}>
                     <AvatarTimerRing
                       name={opp.name}
@@ -785,10 +953,10 @@ export default function GameTable({
                       timeLeft={timeLeft}
                       totalTime={turnTimeoutSec}
                       size={44}
+                      disconnected={isOffline}
                     />
                   </div>
 
-                  {/* Compact Info Pill Below Avatar */}
                   <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-black/80 border border-amber-500/30 text-[9px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
                     {isEliminated ? (
                       <span className="text-rose-400 font-black">OUT</span>
@@ -806,14 +974,10 @@ export default function GameTable({
               );
             })}
 
-            {/* ========================================================
-                TABLE CENTER 3 STATIONS:
-                [Tilted Wild Joker + Draw Deck]  [SHOW HERE]  [Discard Pile ▶]
-               ======================================================== */}
+            {/* TABLE CENTER 3 STATIONS */}
             <div className="flex items-center justify-center gap-5 sm:gap-10 md:gap-14 z-10 -mt-3 sm:-mt-5">
-              {/* STATION 1: TILTED WILD JOKER UNDER CLOSED DRAW DECK */}
+              {/* STATION 1: TILTED WILD JOKER + DRAGGABLE CLOSED DRAW DECK */}
               <div className="relative flex items-center">
-                {/* Wild Joker / Blind Joker peeking out from underneath on the left */}
                 <div
                   className="relative -mr-6 sm:-mr-8 -rotate-12 translate-y-0.5 z-0 transition-transform hover:-translate-x-1"
                   title={canSeeJoker ? 'Wild Joker Card' : 'Hidden Blind Joker'}
@@ -834,90 +998,92 @@ export default function GameTable({
                   )}
                 </div>
 
-                {/* Closed Draw Deck on Top */}
-                <div className="relative z-10 flex flex-col items-center">
+                <div
+                  onPointerDown={(e) => handlePilePointerDown(e, 'deck')}
+                  className="relative z-10 flex flex-col items-center touch-none"
+                >
                   <CardBack
                     count={room?.deckCount ?? 50}
                     isActive={isDrawPhase}
-                    onClick={() => handleDraw('deck')}
                     className={`w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17 ${
-                      isDrawPhase ? 'animate-pulse' : ''
+                      isDrawPhase ? 'animate-pulse cursor-grab active:cursor-grabbing' : ''
                     }`}
                   />
                   {isDrawPhase && (
-                    <span className="absolute -bottom-4 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-amber-200 bg-black/75 px-1.5 py-[1px] rounded-full border border-amber-400/60 shadow">
-                      TAP DRAW
+                    <span className="absolute -bottom-4 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-amber-200 bg-black/75 px-1.5 py-[1px] rounded-full border border-amber-400/60 shadow pointer-events-none">
+                      TAP / DRAG
                     </span>
                   )}
                 </div>
               </div>
 
-              {/* STATION 2: CENTER "SHOW HERE" FINISH SLOT */}
+              {/* STATION 2: CENTER "SHOW HERE" FINISH SLOT (Touch/Mouse Drop Target) */}
               <div
+                ref={showZoneRef}
                 onClick={() => {
                   if (canShowNow) {
-                    handleDeclare();
+                    requestDeclareShow();
                   } else {
-                    showToast('error', 'ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്ത് ഇവിടെ ടാപ്പ് ചെയ്യുക');
+                    showToast('error', 'ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്ത് ഇവിടെ ഇടുക (Select or drag 1 card here)');
                   }
                 }}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                onDrop={(e) => {
-                  e.preventDefault();
-                  let cid = selectedCardIds[selectedCardIds.length - 1];
-                  try {
-                    const raw = e.dataTransfer.getData('text/plain');
-                    if (raw) {
-                      const parsed = JSON.parse(raw);
-                      if (parsed.cardId) cid = parsed.cardId;
-                    }
-                  } catch {}
-                  if (cid) handleDeclare(cid);
-                }}
-                className={`w-12 h-18 sm:w-15 sm:h-21 landscape:w-12 landscape:h-17 rounded-lg border-2 flex flex-col items-center justify-center text-center px-1 transition-all cursor-pointer select-none ${
-                  handEval.isValidDeclare && isDiscardPhase
+                className={`w-12 h-18 sm:w-15 sm:h-21 landscape:w-12 landscape:h-17 rounded-lg border-2 flex flex-col items-center justify-center text-center px-1 transition-all duration-150 cursor-pointer select-none ${
+                  hoverZone === 'show'
+                    ? 'scale-110 border-amber-300 bg-amber-400/45 ring-4 ring-amber-300 text-white shadow-[0_0_28px_rgba(251,191,36,0.9)]'
+                    : handEval.isValidDeclare && isDiscardPhase
                     ? 'border-amber-300 bg-amber-500/35 ring-4 ring-amber-400/70 animate-pulse text-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.7)]'
+                    : draggingState?.type === 'hand' && isDiscardPhase
+                    ? 'border-amber-300/80 border-dashed bg-amber-950/45 text-amber-200'
                     : 'border-white/20 bg-black/25 hover:bg-black/35 text-rose-100/80'
                 }`}
-                title="SHOW HERE: സെലക്ട് ചെയ്ത കാർഡ് ഇവിടെ ഇട്ട് ഷോ ചെയ്യാം"
+                title="SHOW HERE: കാർഡ് ഇവിടെ വലിച്ചിട്ട് ഷോ ചെയ്യാം"
               >
                 <span className="text-[10px] sm:text-xs font-black tracking-tight leading-tight uppercase drop-shadow">
-                  SHOW
-                  <br />
-                  HERE
+                  {hoverZone === 'show' ? 'DROP\nSHOW' : 'SHOW\nHERE'}
                 </span>
               </div>
 
-              {/* STATION 3: OPEN DISCARD PILE + GREEN ARROW INDICATOR */}
+              {/* STATION 3: OPEN DISCARD PILE (Tap/Drag to Draw OR Drop to Discard!) */}
               <div className="relative flex items-center gap-1.5 sm:gap-2">
                 <div
-                  onClick={() => handleDraw('discard')}
-                  onDragOver={(e) => e.preventDefault()}
-                  onDrop={handleDropOnDiscard}
-                  className={`relative rounded-lg transition-all cursor-pointer active:scale-95 ${
-                    isDrawPhase && room?.topDiscard
-                      ? 'ring-3 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.65)]'
+                  ref={discardZoneRef}
+                  onPointerDown={(e) => handlePilePointerDown(e, 'discard')}
+                  className={`relative rounded-lg transition-all duration-150 touch-none ${
+                    hoverZone === 'discard'
+                      ? 'scale-110 ring-4 ring-emerald-300 shadow-[0_0_28px_rgba(52,211,153,0.95)]'
+                      : draggingState?.type === 'hand' && isDiscardPhase
+                      ? 'ring-3 ring-emerald-400/90 shadow-[0_0_20px_rgba(52,211,153,0.75)]'
+                      : isDrawPhase && room?.topDiscard
+                      ? 'ring-3 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.65)] cursor-grab'
                       : isDiscardPhase
-                      ? 'ring-3 ring-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.65)]'
+                      ? 'ring-2 ring-emerald-400/80 shadow-[0_0_14px_rgba(52,211,153,0.5)] cursor-pointer'
                       : ''
                   }`}
-                  title={isDrawPhase ? 'Tap to draw open card' : 'Drop or tap to discard'}
+                  title={isDrawPhase ? 'Tap or drag open card' : 'Drop card here to discard'}
                 >
                   {room?.topDiscard ? (
-                    <CardView
-                      card={room.topDiscard}
-                      isJoker={isCardJoker(room.topDiscard, room?.wildJoker)}
-                      disabled={!isDrawPhase && !isDiscardPhase}
-                      size="sm"
-                    />
+                    <div key={room.topDiscard.id} className="animate-card-discard">
+                      <CardView
+                        card={room.topDiscard}
+                        isJoker={isCardJoker(room.topDiscard, room?.wildJoker)}
+                        disabled={!isDrawPhase && !isDiscardPhase}
+                        size="sm"
+                      />
+                    </div>
                   ) : (
                     <div className="w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17 rounded-lg border-2 border-dashed border-white/30 bg-black/25 flex items-center justify-center text-[8px] font-bold uppercase text-white/60 text-center p-1">
                       {isDiscardPhase ? 'DROP' : 'EMPTY'}
                     </div>
                   )}
+
+                  {draggingState?.type === 'hand' && isDiscardPhase && (
+                    <div className="absolute -bottom-4 left-1/2 -translate-x-1/2 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-emerald-200 bg-black/85 px-1.5 py-[1px] rounded-full border border-emerald-400 shadow pointer-events-none">
+                      DROP DISCARD
+                    </div>
+                  )}
                 </div>
 
-                {/* Classic Green Pointer Arrow right beside Discard Pile */}
+                {/* Classic Green Pointer Arrow */}
                 <div
                   className={`w-0 h-0 border-y-[8px] border-y-transparent border-l-[12px] transition-opacity ${
                     isMyTurn
@@ -930,7 +1096,7 @@ export default function GameTable({
           </div>
         </div>
 
-        {/* FLOATING RIGHT-EDGE QUICK SORT BUTTON (Exact placement like screenshot!) */}
+        {/* FLOATING RIGHT-EDGE QUICK SORT BUTTON */}
         <button
           type="button"
           onClick={handleAutoGroup}
@@ -943,9 +1109,9 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          4. FLOATING SINGLE-CARD SHIFT HELPER (When 1 card is selected)
+          4. FLOATING SINGLE-CARD SHIFT HELPER
          ================================================================ */}
-      {selectedCardIds.length > 0 && (
+      {selectedCardIds.length > 0 && !draggingState && (
         <div className="absolute bottom-[132px] sm:bottom-[156px] landscape:bottom-[124px] md:landscape:bottom-[146px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/80 border border-sky-400/50 backdrop-blur-md shadow-xl">
           {selectedCardIds.length === 1 && (
             <>
@@ -957,7 +1123,7 @@ export default function GameTable({
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
               </button>
-              <span className="text-[10px] font-bold text-sky-200 px-1">Move / Tap +Add</span>
+              <span className="text-[10px] font-bold text-sky-200 px-1">Drag / Tap +Add</span>
               <button
                 type="button"
                 onClick={() => handleShiftSelectedCard('right')}
@@ -985,50 +1151,54 @@ export default function GameTable({
       )}
 
       {/* ================================================================
-          5. HERO SINGLE-ROW PLAYER HAND (Overlapping bottom edge of table!)
-             - Ample pt-6 -mt-6 so selected cards pop up with ZERO clipping!
-             - Crisp green life/set bars underneath each valid group!
+          5. HERO SINGLE-ROW PLAYER HAND (Touch + Mouse 60fps Drag & Drop!)
          ================================================================ */}
-      <div className="relative z-30 w-full px-2 sm:px-4 pt-8 -mt-8 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div
+        ref={handContainerRef}
+        className={`relative z-30 w-full px-2 sm:px-4 pt-8 -mt-8 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden transition-all ${
+          hoverZone === 'hand' ? 'ring-2 ring-emerald-400/70 bg-emerald-500/10 rounded-t-2xl' : ''
+        }`}
+      >
         <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto">
           {playerGroups.map((group, groupIdx) => {
             const badge = groupBadges[groupIdx] || { label: '', status: 'invalid' };
             const hasSelectionFromOther =
               selectedCardIds.length > 0 &&
+              !draggingState &&
               selectedCardIds.some(id => !group.some(c => c.id === id));
 
             return (
               <div
                 key={groupIdx}
-                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                onDrop={(e) => handleDropOnGroup(e, groupIdx)}
+                data-group-container-idx={groupIdx}
                 className="flex flex-col items-center flex-shrink-0"
               >
                 {/* Overlapping Cards Row inside this Group */}
                 <div className="flex items-end -space-x-[24px] sm:-space-x-[30px] landscape:-space-x-[24px] md:landscape:-space-x-[28px]">
                   {group.map((card, cardIdx) => {
                     const isSelected = selectedCardIds.includes(card.id);
+                    const isBeingDragged = draggingState?.type === 'hand' && draggingState.cardId === card.id;
                     const cardIsJoker = isCardJoker(card, room?.wildJoker);
                     const isNewCard = isDiscardPhase && card.id === drawnCardObj?.id;
 
                     return (
                       <div
                         key={card.id}
-                        draggable={true}
-                        onDragStart={(e) => handleDragStart(e, card.id, groupIdx)}
-                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                        onDrop={(e) => handleDropOnCard(e, groupIdx, cardIdx)}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleCardClick(card);
-                        }}
-                        className={`relative flex-shrink-0 cursor-grab active:cursor-grabbing transition-transform duration-150 ${
-                          isSelected ? 'z-50' : 'z-10'
-                        }`}
+                        data-card-id={card.id}
+                        data-group-idx={groupIdx}
+                        data-card-idx={cardIdx}
+                        onPointerDown={(e) => handleHandCardPointerDown(e, card, groupIdx)}
+                        className={`relative flex-shrink-0 touch-none cursor-grab active:cursor-grabbing transition-transform duration-150 ${
+                          isBeingDragged
+                            ? 'opacity-25 scale-95 z-0'
+                            : isSelected
+                            ? 'z-50'
+                            : 'z-10'
+                        } ${isNewCard && !isBeingDragged ? 'animate-card-draw' : ''}`}
                       >
                         <CardView
                           card={card}
-                          isSelected={isSelected}
+                          isSelected={isSelected && !isBeingDragged}
                           isJoker={cardIsJoker && canSeeJoker}
                           isNewlyDrawn={isNewCard}
                           size="md"
@@ -1038,7 +1208,7 @@ export default function GameTable({
                   })}
                 </div>
 
-                {/* UNDERNEATH GROUP LABEL BAR (Matches classic green life/set bar in screenshot!) */}
+                {/* UNDERNEATH GROUP LABEL BAR */}
                 <div className="w-full mt-[-3px] z-20 flex justify-center min-h-[18px] sm:min-h-[20px]">
                   {hasSelectionFromOther ? (
                     <button
@@ -1067,19 +1237,37 @@ export default function GameTable({
               </div>
             );
           })}
+
+          {/* "+ New Group" Drop Zone appears sleekly while dragging a card! */}
+          {draggingState?.type === 'hand' && (
+            <div
+              ref={newGroupZoneRef}
+              className={`w-[54px] h-[84px] sm:w-[64px] sm:h-[100px] mb-[18px] rounded-lg border-2 border-dashed flex flex-col items-center justify-center text-center px-1 transition-all duration-150 flex-shrink-0 ${
+                hoverZone === 'new-group'
+                  ? 'border-emerald-300 bg-emerald-500/35 scale-105 text-white shadow-lg'
+                  : 'border-white/35 bg-black/35 text-slate-300'
+              }`}
+            >
+              <Plus className="w-4 h-4 mb-0.5" />
+              <span className="text-[8px] sm:text-[9px] font-black uppercase leading-tight">
+                New
+                <br />
+                Group
+              </span>
+            </div>
+          )}
         </div>
       </div>
 
       {/* ================================================================
-          6. BOTTOM CONTROL DOCK BAR (Exact classic Rummy console!)
-             [Drop] [Show]   |  Points + ❤️ + (YOU Timer Avatar)  |  [Group] [Discard]
+          6. BOTTOM CONTROL DOCK BAR
          ================================================================ */}
       <div className="relative z-30 w-full px-2 sm:px-5 py-1.5 sm:py-2 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-8px_28px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-3">
         {/* LEFT BUTTONS: Drop & Show */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={handleDrop}
+            onClick={() => isDrawPhase && setShowDropConfirmModal(true)}
             disabled={!isDrawPhase}
             className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-bold flex flex-col items-center justify-center leading-tight transition-all ${
               isDrawPhase
@@ -1093,7 +1281,7 @@ export default function GameTable({
 
           <button
             type="button"
-            onClick={() => handleDeclare()}
+            onClick={() => requestDeclareShow()}
             disabled={!canShowNow}
             className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
               handEval.isValidDeclare && isDiscardPhase
@@ -1107,7 +1295,7 @@ export default function GameTable({
           </button>
         </div>
 
-        {/* CENTER HUB: Points, Lives, Turn Hint & YOU Circular Timer Avatar */}
+        {/* CENTER HUB: Points, Lives & YOU Timer Avatar */}
         <div className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-4 py-1 rounded-2xl bg-black/45 border border-white/15 shadow-inner">
           <div className="flex flex-col items-start leading-tight">
             <div className="flex items-center gap-1.5">
@@ -1130,16 +1318,11 @@ export default function GameTable({
               </span>
               <span className="text-white/25">•</span>
               <span className={`${isMyTurn ? 'text-amber-300' : 'text-slate-400'} whitespace-nowrap`}>
-                {isDrawPhase
-                  ? 'Draw card'
-                  : isDiscardPhase
-                  ? 'Discard 1'
-                  : 'Waiting'}
+                {isDrawPhase ? 'Draw card' : isDiscardPhase ? 'Discard 1' : 'Waiting'}
               </span>
             </div>
           </div>
 
-          {/* YOU Circular Avatar with Live Countdown Ring */}
           <AvatarTimerRing
             name="YOU"
             isMe={true}
@@ -1154,7 +1337,7 @@ export default function GameTable({
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
             type="button"
-            onClick={handleGroupSelected}
+            onClick={() => handleGroupSelected()}
             disabled={selectedCardIds.length === 0}
             className={`min-w-[62px] sm:min-w-[84px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all ${
               selectedCardIds.length > 0
@@ -1168,7 +1351,7 @@ export default function GameTable({
 
           <button
             type="button"
-            onClick={handleDiscard}
+            onClick={() => handleDiscard()}
             disabled={!canDiscardNow}
             className={`min-w-[64px] sm:min-w-[86px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
               canDiscardNow
@@ -1182,7 +1365,126 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          7. TOASTS & MODALS (Preserved cleanly!)
+          7. GPU-ACCELERATED FLOATING DRAG GHOST LAYER (60fps Zero Lag!)
+         ================================================================ */}
+      {draggingState && (
+        <div
+          ref={dragGhostRef}
+          className="drag-ghost-layer"
+          style={{
+            transform: dragInfoRef.current
+              ? `translate3d(${dragInfoRef.current.startX - dragInfoRef.current.offsetX}px, ${dragInfoRef.current.startY - dragInfoRef.current.offsetY}px, 0) scale(1.08) rotate(-3deg)`
+              : 'translate3d(-999px, -999px, 0)'
+          }}
+        >
+          {draggingState.type === 'deck' ? (
+            <CardBack className="w-[58px] h-[84px] sm:w-[70px] sm:h-[100px]" />
+          ) : (
+            <CardView
+              card={draggingState.card}
+              isJoker={isCardJoker(draggingState.card, room?.wildJoker) && canSeeJoker}
+              size="md"
+              highlight={true}
+            />
+          )}
+        </div>
+      )}
+
+      {/* ================================================================
+          8. SAFE IN-APP CONFIRMATION MODALS (Show & Drop)
+         ================================================================ */}
+      {showConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div
+            className={`w-full max-w-sm rounded-3xl p-5 shadow-2xl border-2 text-center flex flex-col gap-3 ${
+              showConfirmModal.isValid
+                ? 'bg-slate-900 border-emerald-400'
+                : 'bg-slate-950 border-rose-500'
+            }`}
+          >
+            <div
+              className={`w-12 h-12 mx-auto rounded-2xl flex items-center justify-center ${
+                showConfirmModal.isValid
+                  ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-400/50'
+                  : 'bg-rose-500/20 text-rose-400 border border-rose-500/50'
+              }`}
+            >
+              {showConfirmModal.isValid ? <Trophy className="w-6 h-6" /> : <AlertTriangle className="w-6 h-6" />}
+            </div>
+
+            <div>
+              <h3 className="text-base font-black text-white">
+                {showConfirmModal.isValid ? '🏆 ശരിയായ ഷോ! (Valid Show!)' : '⚠️ മുന്നറിയിപ്പ്! Wrong Show ആകും!'}
+              </h3>
+              <p className="text-xs text-slate-300 mt-1 leading-relaxed">
+                {showConfirmModal.isValid
+                  ? 'നിങ്ങളുടെ 13 കാർഡുകളും ശരിയായി ക്രമീകരിച്ചിരിക്കുന്നു. ഇപ്പോൾ Show ചെയ്യണോ?'
+                  : `ഈ കാർഡ് ഒഴിവാക്കിയാലും ബാക്കി ${showConfirmModal.points} പോയിന്റ് ഉണ്ട്. ഇപ്പോൾ Show ചെയ്താൽ 80 പോയിന്റ് പെനാൽറ്റിയും Drop ഉം ആകും!`}
+              </p>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowConfirmModal(null)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer active:scale-95"
+              >
+                റദ്ദാക്കുക / Cancel
+              </button>
+              <button
+                type="button"
+                onClick={confirmDeclareShow}
+                className={`py-2.5 rounded-xl font-black text-xs shadow-lg cursor-pointer active:scale-95 ${
+                  showConfirmModal.isValid
+                    ? 'bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950'
+                    : 'bg-gradient-to-r from-rose-600 to-red-500 text-white'
+                }`}
+              >
+                {showConfirmModal.isValid ? 'അതെ, SHOW!' : 'എന്നാലും Show'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showDropConfirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-md">
+          <div className="w-full max-w-sm bg-slate-900 border-2 border-rose-500/70 rounded-3xl p-5 shadow-2xl text-center flex flex-col gap-3">
+            <div className="w-12 h-12 mx-auto rounded-2xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-base font-black text-white">ഈ റൗണ്ട് ഡ്രോപ്പ് ചെയ്യണോ?</h3>
+              <p className="text-xs text-slate-300 mt-1">
+                ഡ്രോപ്പ് ചെയ്താൽ <span className="text-amber-300 font-black">{dropPoints} പോയിന്റ്</span> ലഭിക്കും.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setShowDropConfirmModal(false)}
+                className="py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer active:scale-95"
+              >
+                അല്ല / Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowDropConfirmModal(false);
+                  playDropSound();
+                  onDropRound();
+                }}
+                className="py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-500 text-white font-black text-xs shadow-lg cursor-pointer active:scale-95"
+              >
+                Drop ({dropPoints}p)
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ================================================================
+          9. TOASTS & OTHER MODALS
          ================================================================ */}
       {validationToast && (
         <div
@@ -1210,7 +1512,6 @@ export default function GameTable({
         </div>
       )}
 
-      {/* ELIMINATED BANNER */}
       {me?.status === 'eliminated' && room?.state === 'playing' && (
         <div className="absolute inset-x-0 bottom-20 z-40 px-4 flex justify-center pointer-events-none">
           <div className="bg-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md">
@@ -1234,7 +1535,6 @@ export default function GameTable({
         </div>
       )}
 
-      {/* LEAVE MATCH MODAL */}
       {showLeaveModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
@@ -1297,7 +1597,6 @@ export default function GameTable({
         </div>
       )}
 
-      {/* MID-GAME ADD PLAYER MODAL */}
       {showAddPlayerModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
@@ -1412,7 +1711,6 @@ export default function GameTable({
         </div>
       )}
 
-      {/* ROUND END / MATCH END VICTORY MODAL */}
       {(room?.state === 'declared' || room?.state === 'round_ended' || room?.state === 'match_ended') && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-amber-950/40 to-slate-900 border-2 border-amber-400/90 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[90vh]">

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 import RoomLobby from './components/RoomLobby';
 import GameTable from './components/GameTable';
@@ -24,10 +24,14 @@ import {
   LogOut
 } from 'lucide-react';
 
-// Connect to current origin Socket.io server
+// Connect to current origin Socket.io server with resilient mobile auto-reconnection
 const socket = io('/', {
   autoConnect: true,
-  transports: ['websocket', 'polling']
+  transports: ['websocket', 'polling'],
+  reconnection: true,
+  reconnectionAttempts: Infinity,
+  reconnectionDelay: 500,
+  reconnectionDelayMax: 3000
 });
 
 export default function App() {
@@ -53,6 +57,11 @@ export default function App() {
   const [soundOn, setSoundOn] = useState(isSoundEnabled());
   const [showScoreboard, setShowScoreboard] = useState(false);
   const [showQuitConfirmModal, setShowQuitConfirmModal] = useState(false);
+
+  // Refs for reliable mobile reconnection & double-tap action locking
+  const activeRoomCodeRef = useRef(null);
+  const drawLockRef = useRef(false);
+  const discardLockRef = useRef(false);
 
   // Intercept back button during game or lobby to prevent site from abruptly closing
   useEffect(() => {
@@ -89,6 +98,8 @@ export default function App() {
     } else if (mode === 'lobby' && room?.code) {
       handleLeaveRoom();
     }
+    activeRoomCodeRef.current = null;
+    sessionStorage.removeItem('rummy_active_room');
     setRoom(null);
     setMode('menu');
   };
@@ -168,30 +179,66 @@ export default function App() {
     }
   }, []);
 
-  // Socket event listeners
+  // Socket event listeners + automatic seamless mobile reconnect / tab-return resync
   useEffect(() => {
-    socket.on('connect', () => {
-      console.log('Connected to server with socket id:', socket.id);
-    });
+    const syncRoomIfActive = () => {
+      const code = activeRoomCodeRef.current || sessionStorage.getItem('rummy_active_room');
+      if (code && socket.connected) {
+        socket.emit('rejoin_room', { roomCode: code, playerId }, (res) => {
+          if (res?.success && res.room) {
+            activeRoomCodeRef.current = res.room.code;
+            setRoom(res.room);
+            setMode(res.room.state === 'lobby' ? 'lobby' : 'playing');
+          } else if (res && !res.success && !activeRoomCodeRef.current) {
+            sessionStorage.removeItem('rummy_active_room');
+          }
+        });
+      }
+    };
 
-    socket.on('room_update', (updatedRoom) => {
+    const onConnect = () => {
+      console.log('Connected to server with socket id:', socket.id);
+      syncRoomIfActive();
+    };
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        if (!socket.connected) {
+          socket.connect();
+        } else {
+          syncRoomIfActive();
+        }
+      }
+    };
+
+    const onRoomUpdate = (updatedRoom) => {
+      drawLockRef.current = false;
+      discardLockRef.current = false;
+      if (updatedRoom?.code) {
+        activeRoomCodeRef.current = updatedRoom.code;
+        sessionStorage.setItem('rummy_active_room', updatedRoom.code);
+      }
       setRoom(updatedRoom);
       if (updatedRoom.state === 'lobby') {
         setMode('lobby');
       } else {
         setMode('playing');
       }
-    });
+    };
 
-    socket.on('action_error', (err) => {
+    const onActionError = (err) => {
+      drawLockRef.current = false;
+      discardLockRef.current = false;
       setErrorMessage(err);
       setTimeout(() => setErrorMessage(''), 3500);
-    });
+    };
 
-    socket.on('turn_timeout', (data) => {
+    const onTurnTimeout = (data) => {
+      drawLockRef.current = false;
+      discardLockRef.current = false;
       if (data.playerId === playerId) {
         if (data.action === 'dropped') {
-          setErrorMessage('നിങ്ങളുടെ 5 ലൈഫും തീർന്നു! നിങ്ങൾ ഡ്രോപ്പ് ആയി! (All lives lost - dropped)');
+          setErrorMessage('നിങ്ങളുടെ ലൈഫുകൾ തീർന്നു! നിങ്ങൾ ഡ്രോപ്പ് ആയി! (All lives lost - dropped)');
         } else {
           setErrorMessage(`സമയം കഴിഞ്ഞു! 1 ലൈഫ് കുറഞ്ഞു. ബാക്കി: ${data.livesLeft} ലൈഫ്`);
         }
@@ -203,20 +250,35 @@ export default function App() {
         }
       }
       setTimeout(() => setErrorMessage(''), 4000);
-    });
+    };
 
-    socket.on('room_closed', () => {
+    const onRoomClosed = () => {
+      activeRoomCodeRef.current = null;
+      sessionStorage.removeItem('rummy_active_room');
       alert('The room has been closed by the host. All room data has been cleared.');
       setRoom(null);
       setMode('menu');
-    });
+    };
+
+    socket.on('connect', onConnect);
+    socket.on('room_update', onRoomUpdate);
+    socket.on('action_error', onActionError);
+    socket.on('turn_timeout', onTurnTimeout);
+    socket.on('room_closed', onRoomClosed);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    // If already connected on mount (e.g. after refresh), attempt to restore active room
+    if (socket.connected) {
+      syncRoomIfActive();
+    }
 
     return () => {
-      socket.off('connect');
-      socket.off('room_update');
-      socket.off('action_error');
-      socket.off('turn_timeout');
-      socket.off('room_closed');
+      socket.off('connect', onConnect);
+      socket.off('room_update', onRoomUpdate);
+      socket.off('action_error', onActionError);
+      socket.off('turn_timeout', onTurnTimeout);
+      socket.off('room_closed', onRoomClosed);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
     };
   }, [playerId]);
 
@@ -227,7 +289,9 @@ export default function App() {
       hostName: playerName,
       settings: hostSettings
     }, (res) => {
-      if (res.success) {
+      if (res?.success) {
+        activeRoomCodeRef.current = res.room.code;
+        sessionStorage.setItem('rummy_active_room', res.room.code);
         setRoom(res.room);
         setMode('lobby');
         setShowCreateModal(false);
@@ -243,11 +307,13 @@ export default function App() {
       playerId,
       playerName
     }, (res) => {
-      if (res.success) {
+      if (res?.success) {
+        activeRoomCodeRef.current = res.room.code;
+        sessionStorage.setItem('rummy_active_room', res.room.code);
         setRoom(res.room);
         setMode(res.room.state === 'lobby' ? 'lobby' : 'playing');
       } else {
-        setErrorMessage(res.error || 'Failed to join room');
+        setErrorMessage(res?.error || 'Failed to join room');
         setTimeout(() => setErrorMessage(''), 3500);
       }
     });
@@ -269,12 +335,16 @@ export default function App() {
   };
 
   const handleDrawCard = (source) => {
-    if (!room?.code) return;
+    if (!room?.code || drawLockRef.current) return;
+    drawLockRef.current = true;
+    setTimeout(() => { drawLockRef.current = false; }, 1500);
     socket.emit('draw_card', { roomCode: room.code, playerId, source });
   };
 
   const handleDiscardCard = (cardId) => {
-    if (!room?.code) return;
+    if (!room?.code || discardLockRef.current) return;
+    discardLockRef.current = true;
+    setTimeout(() => { discardLockRef.current = false; }, 1500);
     socket.emit('discard_card', { roomCode: room.code, playerId, cardId });
   };
 
@@ -288,8 +358,18 @@ export default function App() {
     socket.emit('declare_hand', { roomCode: room.code, playerId, discardCardId });
   };
 
+  // Optimistic 0ms instant group update for buttery lag-free card arranging!
   const handleUpdateGroups = (groups) => {
     if (!room?.code) return;
+    setRoom(prev => {
+      if (!prev) return prev;
+      return {
+        ...prev,
+        players: prev.players.map(p =>
+          p.id === playerId ? { ...p, groups } : p
+        )
+      };
+    });
     socket.emit('update_groups', { roomCode: room.code, playerId, groups });
   };
 
@@ -302,6 +382,8 @@ export default function App() {
     if (room?.code) {
       socket.emit('close_room', { roomCode: room.code });
     }
+    activeRoomCodeRef.current = null;
+    sessionStorage.removeItem('rummy_active_room');
     setRoom(null);
     setMode('menu');
   };

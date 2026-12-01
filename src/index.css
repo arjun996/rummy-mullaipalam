@@ -79,6 +79,55 @@
   box-shadow: 0 16px 28px -4px rgba(0, 0, 0, 0.8), 0 0 0 2.5px #38bdf8 !important;
 }
 
+/* Smooth GPU-accelerated Card Draw Swoop-In Animation */
+@keyframes cardDrawIn {
+  0% {
+    opacity: 0.2;
+    transform: translate3d(0, -68px, 0) scale(0.84) rotate(-6deg);
+  }
+  70% {
+    opacity: 1;
+    transform: translate3d(0, 3px, 0) scale(1.03) rotate(1deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.animate-card-draw {
+  animation: cardDrawIn 320ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Smooth GPU-accelerated Discard Pile Landing Animation */
+@keyframes cardDiscardLand {
+  0% {
+    opacity: 0.4;
+    transform: translate3d(0, 28px, 0) scale(1.16) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1) rotate(0deg);
+  }
+}
+
+.animate-card-discard {
+  animation: cardDiscardLand 260ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  will-change: transform, opacity;
+}
+
+/* Smooth Drag Ghost Floating Card (Zero-lag GPU layer) */
+.drag-ghost-layer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 9999;
+  pointer-events: none;
+  will-change: transform;
+  filter: drop-shadow(0 18px 26px rgba(0, 0, 0, 0.78));
+}
+
 /* Shimmer effect for joker badge */
 @keyframes shimmer {
   0% { transform: translateX(-100%); }
