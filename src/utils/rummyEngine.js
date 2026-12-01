@@ -567,16 +567,21 @@ export function autoGroupCards(cards, wildJoker) {
   const finalGroups = [[], [], [], [], []];
 
   if (orderedMelds.length === 0) {
-    // No sets can be formed: put all cards in the big single box (Box 0) sorted by suit & rank
-    finalGroups[0] = [...cards].sort((a, b) => {
-      const aj = isCardJoker(a, wildJoker);
-      const bj = isCardJoker(b, wildJoker);
-      if (aj && !bj) return 1;
-      if (!aj && bj) return -1;
-      if (a.suit !== b.suit) return a.suit.localeCompare(b.suit);
-      return (RANK_ORDER[a.rank] || 0) - (RANK_ORDER[b.rank] || 0);
-    });
-    return finalGroups;
+    // No sets formed yet: group cleanly by suit left-to-right so cards are easy to scan in 1 row
+    const suitBuckets = { 'S': [], 'H': [], 'C': [], 'D': [], 'PJ': [] };
+    for (const c of cards) {
+      const s = c.isPrintedJoker ? 'PJ' : (c.suit || 'S');
+      if (!suitBuckets[s]) suitBuckets[s] = [];
+      suitBuckets[s].push(c);
+    }
+    const suitGroups = [];
+    for (const s of ['S', 'H', 'C', 'D', 'PJ']) {
+      if (suitBuckets[s] && suitBuckets[s].length > 0) {
+        suitBuckets[s].sort((a, b) => (RANK_ORDER[a.rank] || 0) - (RANK_ORDER[b.rank] || 0));
+        suitGroups.push(suitBuckets[s]);
+      }
+    }
+    return suitGroups.length > 0 ? suitGroups : [cards];
   }
 
   // Sort cards inside sequences in ascending rank order
@@ -608,19 +613,14 @@ export function autoGroupCards(cards, wildJoker) {
     });
   }
 
-  // Group 0: Always the big single box with all non-set / leftover cards
-  finalGroups[0] = leftovers;
-
-  // The set boxes fill from the last row (Row 3: slots 3 and 4) upwards to Row 2 (slots 1 and 2):
-  // Set 1 (Pure Seq) -> slot 3 (Row 3 Left)
-  // Set 2 (2nd Seq)  -> slot 4 (Row 3 Right)
-  // Set 3            -> slot 1 (Row 2 Left)
-  // Set 4            -> slot 2 (Row 2 Right)
-  const setSlotOrder = [3, 4, 1, 2];
-  for (let i = 0; i < Math.min(4, orderedMelds.length); i++) {
-    const slotIdx = setSlotOrder[i];
-    finalGroups[slotIdx] = sortMeldCards(orderedMelds[i]);
+  // Place valid melds left-to-right (1st Life, 2nd Life, Sets), then leftover cards on the right
+  const resultGroups = [];
+  for (let i = 0; i < orderedMelds.length; i++) {
+    resultGroups.push(sortMeldCards(orderedMelds[i]));
+  }
+  if (leftovers.length > 0) {
+    resultGroups.push(leftovers);
   }
 
-  return finalGroups;
+  return resultGroups;
 }

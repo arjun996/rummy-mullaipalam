@@ -7,6 +7,7 @@ import {
   calculateHandScore,
   hasAnyPureSequence,
   isPureSequence,
+  evaluateGroup,
   autoGroupCards,
   reshuffleDiscardPileIntoDeck
 } from '../utils/rummyEngine';
@@ -254,11 +255,19 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         capturedDrawnId = drawn.id;
         player.lastDrawnCardId = drawn.id;
         player.hand.push(drawn);
-        // Always place drawn card into Box 0 (Leftovers / Big single box)
-        if (!player.groups || player.groups.length === 0) {
-          player.groups = [[], [], [], [], []];
+        // Place drawn card cleanly on the far right without disrupting existing valid melds
+        player.groups = (player.groups || []).filter(g => g.length > 0);
+        if (player.groups.length === 0) {
+          player.groups = [[drawn]];
+        } else {
+          const lastGrp = player.groups[player.groups.length - 1];
+          const lastEval = evaluateGroup(lastGrp, next.wildJoker);
+          if (lastEval === 'invalid' && lastGrp.length < 6) {
+            lastGrp.push(drawn);
+          } else {
+            player.groups.push([drawn]);
+          }
         }
-        player.groups[0].push(drawn);
         next.turnPhase = 'discard';
       }
 
@@ -290,6 +299,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           break;
         }
       }
+      player.groups = player.groups.filter(g => g.length > 0);
 
       // Sync hand with groups
       player.hand = player.groups.flat();

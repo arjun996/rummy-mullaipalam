@@ -1,4 +1,4 @@
-import { createShoe, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, autoGroupCards, reshuffleDiscardPileIntoDeck } from './rummyEngine.js';
+import { createShoe, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, evaluateGroup, autoGroupCards, reshuffleDiscardPileIntoDeck } from './rummyEngine.js';
 
 // In-memory room storage. Cleared automatically when room is closed or match ends.
 const rooms = new Map();
@@ -236,11 +236,19 @@ export function playerDrawCard({ roomCode, playerId, source }) {
   player.hand.push(drawnCard);
   player.lastDrawnCardId = drawnCard.id;
 
-  // Always place newly drawn card into Box 0 (the big single box for leftovers/unarranged cards)
-  if (!player.groups || player.groups.length === 0) {
-    player.groups = [[], [], [], [], []];
+  // Place newly drawn card cleanly on the far right without disrupting existing valid melds
+  player.groups = (player.groups || []).filter(g => g.length > 0);
+  if (player.groups.length === 0) {
+    player.groups = [[drawnCard]];
+  } else {
+    const lastGrp = player.groups[player.groups.length - 1];
+    const lastEval = evaluateGroup(lastGrp, room.wildJoker);
+    if (lastEval === 'invalid' && lastGrp.length < 6) {
+      lastGrp.push(drawnCard);
+    } else {
+      player.groups.push([drawnCard]);
+    }
   }
-  player.groups[0].push(drawnCard);
 
   room.turnPhase = 'discard';
   room.turnStartTime = Date.now();
@@ -263,7 +271,7 @@ export function playerDiscardCard({ roomCode, playerId, cardId }) {
 
   const [discardedCard] = player.hand.splice(cardIndex, 1);
 
-  // Remove from groups as well
+  // Remove from groups as well and prune empty groups
   for (const group of player.groups) {
     const idx = group.findIndex(c => c.id === cardId);
     if (idx !== -1) {
@@ -271,6 +279,7 @@ export function playerDiscardCard({ roomCode, playerId, cardId }) {
       break;
     }
   }
+  player.groups = player.groups.filter(g => g.length > 0);
 
   room.discardPile.push(discardedCard);
   player.turnsPlayedThisRound += 1;
@@ -478,16 +487,11 @@ export function handlePlayerTurnTimeout(roomCode) {
       drawnCard = room.deck.pop();
       player.hand.push(drawnCard);
 
-      // Add to player groups
-      let placed = false;
-      for (let i = 0; i < player.groups.length; i++) {
-        if (player.groups[i].length < 4) {
-          player.groups[i].push(drawnCard);
-          placed = true;
-          break;
-        }
-      }
-      if (!placed) {
+      // Add to player groups safely on the right
+      player.groups = (player.groups || []).filter(g => g.length > 0);
+      if (player.groups.length === 0) {
+        player.groups = [[drawnCard]];
+      } else {
         player.groups[player.groups.length - 1].push(drawnCard);
       }
       room.turnPhase = 'discard';
@@ -521,6 +525,7 @@ export function handlePlayerTurnTimeout(roomCode) {
             break;
           }
         }
+        player.groups = player.groups.filter(g => g.length > 0);
       }
       room.discardPile.push(discardedCard);
       player.turnsPlayedThisRound += 1;

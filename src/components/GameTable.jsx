@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import CardView from './CardView';
+import React, { useState, useEffect, useMemo } from 'react';
+import CardView, { CardBack } from './CardView';
 import {
   isCardJoker,
   calculateHandScore,
   autoGroupCards,
-  evaluateGroup
+  evaluateGroup,
+  RANK_VALUES,
+  RANK_ORDER
 } from '../utils/rummyEngine';
 import {
   playDrawSound,
@@ -13,7 +15,6 @@ import {
   playWinSound,
   playDropSound,
   playTimerTickSound,
-  playTimeoutAlertSound,
   vibrateMobile
 } from '../utils/audio';
 import confetti from 'canvas-confetti';
@@ -21,66 +22,130 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  Layers,
-  ArrowDownToLine,
   CheckCircle2,
-  XCircle,
-  HelpCircle,
   Sparkles,
-  ArrowRight,
   Eye,
   EyeOff,
   RotateCcw,
   LogOut,
   UserPlus,
-  Maximize2,
-  Minimize2,
-  Smartphone
+  Smartphone,
+  ArrowLeft,
+  AlertTriangle,
+  ChevronLeft,
+  ChevronRight,
+  Layers
 } from 'lucide-react';
-import { hardRefreshApp } from '../utils/reload';
 
-// Animated SVG Circular Turn Timer Component
-function TurnTimerCircle({ timeLeft, totalTime = 30, size = 36, strokeWidth = 3 }) {
+// Circular Avatar with Live Animated SVG Countdown Timer Ring
+function AvatarTimerRing({
+  name,
+  isBot = false,
+  isActive = false,
+  timeLeft = 30,
+  totalTime = 30,
+  size = 46,
+  isMe = false
+}) {
+  const strokeWidth = 3.5;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
   const validTotal = Math.max(1, totalTime || 30);
-  const progress = Math.max(0, Math.min(1, timeLeft / validTotal));
+  const progress = isActive ? Math.max(0, Math.min(1, timeLeft / validTotal)) : 0;
   const dashoffset = circumference * (1 - progress);
 
-  const isUrgent = timeLeft <= 5;
-  const isWarning = timeLeft <= 10 && !isUrgent;
+  const isUrgent = isActive && timeLeft <= 5;
+  const isWarning = isActive && timeLeft <= 10 && !isUrgent;
+  const strokeColor = isUrgent ? '#ef4444' : isWarning ? '#f59e0b' : '#22c55e';
 
-  const strokeColor = isUrgent ? '#ef4444' : isWarning ? '#f59e0b' : '#10b981';
+  const initial = isMe ? 'YOU' : (isBot ? '🤖' : (name?.charAt(0)?.toUpperCase() || 'P'));
 
   return (
-    <div className="relative flex items-center justify-center flex-shrink-0 select-none" style={{ width: size, height: size }}>
-      <svg className="w-full h-full -rotate-90" viewBox={`0 0 ${size} ${size}`}>
+    <div
+      className="relative flex items-center justify-center flex-shrink-0 select-none"
+      style={{ width: size, height: size }}
+    >
+      {/* Background & Progress Ring */}
+      <svg className="absolute inset-0 w-full h-full -rotate-90 drop-shadow-md" viewBox={`0 0 ${size} ${size}`}>
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
-          stroke="rgba(255, 255, 255, 0.15)"
+          stroke={isActive ? 'rgba(255,255,255,0.2)' : 'rgba(255,255,255,0.28)'}
           strokeWidth={strokeWidth}
-          fill="rgba(0, 0, 0, 0.45)"
+          fill={isMe ? 'rgba(30, 41, 59, 0.95)' : 'rgba(15, 23, 42, 0.9)'}
         />
-        <circle
-          cx={size / 2}
-          cy={size / 2}
-          r={radius}
-          stroke={strokeColor}
-          strokeWidth={strokeWidth}
-          strokeDasharray={circumference}
-          strokeDashoffset={dashoffset}
-          strokeLinecap="round"
-          className="transition-[stroke-dashoffset] duration-1000 ease-linear"
-          fill="none"
-        />
+        {isActive && (
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            stroke={strokeColor}
+            strokeWidth={strokeWidth}
+            strokeDasharray={circumference}
+            strokeDashoffset={dashoffset}
+            strokeLinecap="round"
+            className="transition-[stroke-dashoffset] duration-1000 ease-linear"
+            fill="none"
+          />
+        )}
       </svg>
-      <span className={`absolute text-[10px] sm:text-[11px] font-black tracking-tighter ${isUrgent ? 'text-red-400 animate-pulse' : 'text-white'}`}>
-        {timeLeft}s
-      </span>
+
+      {/* Inner Avatar Emblem */}
+      <div
+        className={`relative z-10 flex flex-col items-center justify-center rounded-full leading-none ${
+          isMe
+            ? 'text-amber-300 font-black'
+            : 'text-white font-bold'
+        }`}
+      >
+        <span className={`${isMe ? 'text-[11px] sm:text-xs tracking-wider' : 'text-sm sm:text-base'}`}>
+          {initial}
+        </span>
+        {isActive && (
+          <span
+            className={`text-[9px] font-black leading-none mt-0.5 ${
+              isUrgent ? 'text-red-400 animate-pulse' : 'text-emerald-300'
+            }`}
+          >
+            {timeLeft}s
+          </span>
+        )}
+      </div>
     </div>
   );
+}
+
+// Compute opponent seat positions cleanly around the oval table arc
+function getOpponentSeatClass(idx, total) {
+  if (total === 1) {
+    return 'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2';
+  }
+  if (total === 2) {
+    return idx === 0
+      ? 'top-[6%] left-[18%] -translate-x-1/2 -translate-y-1/2'
+      : 'top-[6%] right-[18%] translate-x-1/2 -translate-y-1/2';
+  }
+  if (total === 3) {
+    if (idx === 0) return 'top-[42%] left-0 -translate-x-1/2 -translate-y-1/2';
+    if (idx === 1) return 'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2';
+    return 'top-[42%] right-0 translate-x-1/2 -translate-y-1/2';
+  }
+  if (total === 4) {
+    if (idx === 0) return 'top-[48%] left-0 -translate-x-1/2 -translate-y-1/2';
+    if (idx === 1) return 'top-[3%] left-[24%] -translate-x-1/2 -translate-y-1/2';
+    if (idx === 2) return 'top-[3%] right-[24%] translate-x-1/2 -translate-y-1/2';
+    return 'top-[48%] right-0 translate-x-1/2 -translate-y-1/2';
+  }
+  // 5+ opponents
+  const positions = [
+    'top-[50%] left-0 -translate-x-1/2 -translate-y-1/2',
+    'top-[6%] left-[18%] -translate-x-1/2 -translate-y-1/2',
+    'top-0 left-1/2 -translate-x-1/2 -translate-y-1/2',
+    'top-[6%] right-[18%] translate-x-1/2 -translate-y-1/2',
+    'top-[50%] right-0 translate-x-1/2 -translate-y-1/2'
+  ];
+  return positions[idx % positions.length];
 }
 
 export default function GameTable({
@@ -101,13 +166,17 @@ export default function GameTable({
   onLeaveRoom
 }) {
   const me = room?.players?.find(p => p.id === playerId);
+  const opponents = useMemo(
+    () => (room?.players || []).filter(p => p.id !== playerId),
+    [room?.players, playerId]
+  );
+
   const isMyTurn = room?.currentTurnPlayerId === playerId;
   const isDrawPhase = isMyTurn && room?.turnPhase === 'draw';
   const isDiscardPhase = isMyTurn && room?.turnPhase === 'discard';
 
   const [selectedCardIds, setSelectedCardIds] = useState([]);
   const [jokerAlert, setJokerAlert] = useState(false);
-  const [declareConfirm, setDeclareConfirm] = useState(false);
   const [newlyDrawnCardId, setNewlyDrawnCardId] = useState(null);
   const [validationToast, setValidationToast] = useState(null);
 
@@ -118,25 +187,21 @@ export default function GameTable({
   const [newPlayerScoreMode, setNewPlayerScoreMode] = useState('max');
   const [newPlayerCustomScore, setNewPlayerCustomScore] = useState(0);
   const [newPlayerIsBot, setNewPlayerIsBot] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
 
-  // Toggle true mobile landscape fullscreen
+  // Fullscreen Landscape Toggle
   const toggleFullscreen = () => {
     if (!document.fullscreenElement) {
       document.documentElement.requestFullscreen?.().then(() => {
-        setIsFullscreen(true);
         try {
           screen.orientation?.lock?.('landscape').catch(() => {});
         } catch {}
       }).catch(() => {});
     } else {
-      document.exitFullscreen?.().then(() => {
-        setIsFullscreen(false);
-      }).catch(() => {});
+      document.exitFullscreen?.().catch(() => {});
     }
   };
 
-  // Turn Timer Countdown (Default 30s, customizable per room)
+  // Turn Timer Countdown
   const turnTimeoutSec = Number(room?.turnTimeoutSeconds || room?.settings?.turnTimeout || 30);
   const [timeLeft, setTimeLeft] = useState(turnTimeoutSec);
 
@@ -169,7 +234,7 @@ export default function GameTable({
     return () => clearInterval(interval);
   }, [room?.turnStartTime, room?.currentTurnPlayerId, room?.turnPhase, room?.state, turnTimeoutSec, isMyTurn]);
 
-  // Clear newly drawn card id when entering draw phase
+  // Reset selection when entering draw phase
   useEffect(() => {
     if (isDrawPhase) {
       setNewlyDrawnCardId(null);
@@ -177,14 +242,74 @@ export default function GameTable({
     }
   }, [isDrawPhase]);
 
-  // Fallback 5 groups if not initialized
-  const playerGroups = me?.groups && me.groups.length >= 4 
-    ? (me.groups.length === 4 ? [...me.groups, []] : me.groups) 
-    : [[], [], [], [], []];
+  // Clean non-empty dynamic groups for single-row hand display
+  const playerGroups = useMemo(() => {
+    const raw = (me?.groups || []).filter(g => Array.isArray(g) && g.length > 0);
+    if (raw.length > 0) return raw;
+    if (me?.hand && me.hand.length > 0) return [me.hand];
+    return [];
+  }, [me?.groups, me?.hand]);
 
-  // Client-side real time hand score
-  const handEval = calculateHandScore(playerGroups, room?.wildJoker);
-  const is13CardsComplete = handEval.isValidDeclare && me?.hand?.length === 13;
+  // Real-time hand evaluation
+  const handEval = useMemo(
+    () => calculateHandScore(playerGroups, room?.wildJoker),
+    [playerGroups, room?.wildJoker]
+  );
+
+  // Assign authentic Indian Rummy labels to each group ("1st Life", "2nd Life", "Impure Sequence", "Set", or points)
+  const groupBadges = useMemo(() => {
+    let pureSeen = 0;
+    let secondLifeAssigned = false;
+
+    return playerGroups.map((group, idx) => {
+      const type = handEval.groupEvals?.[idx]?.type || evaluateGroup(group, room?.wildJoker);
+
+      if (type === 'pure_seq') {
+        pureSeen += 1;
+        if (pureSeen === 1) {
+          return { label: '1st Life', status: 'valid', type };
+        }
+        if (!secondLifeAssigned) {
+          secondLifeAssigned = true;
+          return { label: '2nd Life', status: 'valid', type };
+        }
+        return { label: 'Pure Sequence', status: 'valid', type };
+      }
+
+      if (type === 'impure_seq') {
+        if (handEval.hasPure && !secondLifeAssigned) {
+          secondLifeAssigned = true;
+          return { label: '2nd Life', status: 'valid', type };
+        }
+        return {
+          label: 'Impure Sequence',
+          status: handEval.hasPure ? 'valid' : 'partial',
+          type
+        };
+      }
+
+      if (type === 'set') {
+        return {
+          label: 'Set',
+          status: handEval.hasPure && handEval.hasSecond ? 'valid' : 'partial',
+          type
+        };
+      }
+
+      // Invalid / Ungrouped cards
+      const deadwoodPts = group.reduce((sum, c) => {
+        if (isCardJoker(c, room?.wildJoker)) return sum;
+        return sum + (RANK_VALUES[c.rank] || 0);
+      }, 0);
+
+      return {
+        label: group.length >= 2 ? `Invalid (${deadwoodPts})` : '',
+        status: 'invalid',
+        deadwoodPts,
+        type: 'invalid'
+      };
+    });
+  }, [playerGroups, handEval, room?.wildJoker]);
 
   // Monitor Blind Joker Unlock
   useEffect(() => {
@@ -195,121 +320,95 @@ export default function GameTable({
       const timer = setTimeout(() => setJokerAlert(false), 4000);
       return () => clearTimeout(timer);
     }
-  }, [me?.hasUnlockedJoker]);
+  }, [me?.hasUnlockedJoker, room?.settings?.jokerMode]);
 
-  // Round Win Confetti
+  // Victory Confetti
   useEffect(() => {
     if (room?.state === 'declared' || room?.state === 'round_ended' || room?.state === 'match_ended') {
       if (room?.winner?.id === playerId || room?.declaredBy === playerId) {
         playWinSound();
         try {
           confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 } });
-        } catch {
-          // ignore
-        }
+        } catch {}
       }
     }
-  }, [room?.state]);
+  }, [room?.state, room?.winner?.id, room?.declaredBy, playerId]);
 
-  // Handle Card Click (Toggle Selection for Multiple Cards)
-  const handleCardClick = (card, fromGroupIndex) => {
+  const showToast = (type, message) => {
+    setValidationToast({ type, message });
+    setTimeout(() => setValidationToast(null), 3000);
+  };
+
+  // Toggle Card Selection (pops card upward smoothly!)
+  const handleCardClick = (card) => {
     setSelectedCardIds(prev => {
       if (prev.includes(card.id)) {
         return prev.filter(id => id !== card.id);
-      } else {
-        vibrateMobile(20);
-        return [...prev, card.id];
       }
+      vibrateMobile(18);
+      return [...prev, card.id];
     });
   };
 
-  // Multiple Card Selection Validation & Grouping ("Set ആക്കുക")
-  const handleMakeSet = () => {
-    if (selectedCardIds.length < 3 || selectedCardIds.length > 6) {
-      setValidationToast({
-        type: 'error',
-        message: 'സെറ്റ് ആക്കാൻ കുറഞ്ഞത് 3 കാർഡുകൾ സെലക്ട് ചെയ്യുക (Select at least 3 cards)'
+  // Helper: Sort cards nicely if they form a sequence
+  const sortGroupNicely = (cards) => {
+    const evalType = evaluateGroup(cards, room?.wildJoker);
+    if (evalType === 'pure_seq' || evalType === 'impure_seq') {
+      const hasAce = cards.some(c => c.rank === 'A');
+      const hasKing = cards.some(c => c.rank === 'K');
+      const aceHigh = hasAce && hasKing;
+      return [...cards].sort((a, b) => {
+        const aj = isCardJoker(a, room?.wildJoker);
+        const bj = isCardJoker(b, room?.wildJoker);
+        if (aj && !bj) return 1;
+        if (!aj && bj) return -1;
+        if (aj && bj) return 0;
+        const va = aceHigh && a.rank === 'A' ? 14 : (RANK_ORDER[a.rank] || 0);
+        const vb = aceHigh && b.rank === 'A' ? 14 : (RANK_ORDER[b.rank] || 0);
+        return va - vb;
       });
-      setTimeout(() => setValidationToast(null), 3500);
-      return;
     }
+    return cards;
+  };
+
+  // GROUP BUTTON: Pulls selected cards into a brand-new group cleanly (classic Rummy app UX!)
+  const handleGroupSelected = () => {
+    if (selectedCardIds.length === 0) return;
 
     const allCards = playerGroups.flat();
-    const selectedCards = allCards.filter(c => selectedCardIds.includes(c.id));
-    const evalType = evaluateGroup(selectedCards, room?.wildJoker);
-
-    // USER REQUIREMENT: "ath check cheiyanm set aahno enn enkil matre set avan padullu"
-    if (evalType === 'invalid') {
-      vibrateMobile(100);
-      setValidationToast({
-        type: 'error',
-        message: '⚠️ ഇത് ശരിയായ സെറ്റ് അല്ല! ഒരേ സ്യൂട്ടിലെ തുടർച്ചയായ കാർഡുകളോ (Sequence) അല്ലെങ്കിൽ ഒരേ റാങ്കുള്ള വ്യത്യസ്ത സ്യൂട്ടുകളോ (Set) ആയിരിക്കണം.'
-      });
-      setTimeout(() => setValidationToast(null), 4000);
-      return;
+    const selectedCards = [];
+    for (const id of selectedCardIds) {
+      const found = allCards.find(c => c.id === id);
+      if (found) selectedCards.push(found);
     }
+    if (selectedCards.length === 0) return;
 
-    // Valid sequence or set!
-    playWinSound();
-    vibrateMobile(50);
-    const label = evalType === 'pure_seq' ? 'Pure Sequence' : evalType === 'impure_seq' ? '2nd Sequence' : 'Set';
-    setValidationToast({
-      type: 'success',
-      message: `✅ ശരിയായ ${label} രൂപീകരിച്ചു!`
-    });
-    setTimeout(() => setValidationToast(null), 3000);
+    const remainingGroups = playerGroups
+      .map(g => g.filter(c => !selectedCardIds.includes(c.id)))
+      .filter(g => g.length > 0);
 
-    // Immediate Joker Reveal on forming Pure Sequence before turn
-    if (evalType === 'pure_seq' && room?.settings?.jokerMode === 'blind' && !me?.hasUnlockedJoker) {
-      playJokerUnlockSound();
-      setCelebrationMsg('🎉 Pure Sequence ലഭിച്ചു! ജോക്കർ തുറന്നു! (Joker Revealed!)');
-      setTimeout(() => setCelebrationMsg(null), 4000);
-    }
+    const arrangedNewGroup = sortGroupNicely(selectedCards);
+    const evalType = evaluateGroup(arrangedNewGroup, room?.wildJoker);
 
-    // User requirement: Keep cards visible and rearrangeable in slot. NEVER merge or hide cards unexpectedly!
-    // Find which slot holds the majority of selected cards
-    const slotCounts = playerGroups.map((g, idx) => ({
-      idx,
-      selectedCount: g.filter(c => selectedCardIds.includes(c.id)).length,
-      totalCount: g.length
-    }));
-    slotCounts.sort((a, b) => b.selectedCount - a.selectedCount);
-
-    const primarySlotIdx = slotCounts[0]?.idx ?? 0;
-
-    // Remove selected cards from all slots
-    const newGroups = playerGroups.map(g => g.filter(c => !selectedCardIds.includes(c.id)));
-
-    // If primary slot is now completely empty OR only had the selected cards, put selected cards right into primary slot!
-    if (newGroups[primarySlotIdx].length === 0) {
-      newGroups[primarySlotIdx] = [...selectedCards];
+    // Put valid sets/sequences towards the left, partial/custom groups on the right
+    let nextGroups;
+    if (evalType !== 'invalid') {
+      playWinSound();
+      vibrateMobile(45);
+      nextGroups = [arrangedNewGroup, ...remainingGroups];
+      const lbl = evalType === 'pure_seq' ? '1st Life / Pure Sequence' : evalType === 'impure_seq' ? 'Sequence' : 'Set';
+      showToast('success', `✅ ${lbl} രൂപീകരിച്ചു!`);
     } else {
-      // Primary slot had some leftover unselected cards.
-      // Find an empty slot for the selected set, checking from last row upwards: [3, 4, 1, 2]
-      const preferredSlots = [3, 4, 1, 2];
-      let emptySlotIdx = preferredSlots.find(idx => newGroups[idx].length === 0) ?? -1;
-      if (emptySlotIdx !== -1) {
-        newGroups[emptySlotIdx] = [...selectedCards];
-      } else {
-        // Place set in primarySlot and safely move leftover unselected cards to slot with fewest cards
-        const leftover = [...newGroups[primarySlotIdx]];
-        newGroups[primarySlotIdx] = [...selectedCards];
-        const otherSlots = newGroups.map((g, idx) => ({ idx, len: g.length })).filter(s => s.idx !== primarySlotIdx);
-        otherSlots.sort((a, b) => a.len - b.len);
-        newGroups[otherSlots[0].idx].push(...leftover);
-      }
+      playDrawSound();
+      vibrateMobile(25);
+      nextGroups = [...remainingGroups, arrangedNewGroup];
     }
 
     setSelectedCardIds([]);
-    onUpdateGroups(newGroups);
+    onUpdateGroups(nextGroups);
   };
 
-  const handleClearSelection = () => {
-    setSelectedCardIds([]);
-  };
-
-  // Move selected card(s) to destination slot at specific position:
-  // insertIndex = 0 (first/beginning), insertIndex = -1 (end/last), or insertIndex = n (middle/between cards)
+  // Move selected card(s) into a specific target group (at optional insertIndex)
   const handleMoveCard = (cardId, toGroupIndex, insertIndex = -1) => {
     const idsToMove = selectedCardIds.includes(cardId) && selectedCardIds.length > 0
       ? selectedCardIds
@@ -319,44 +418,75 @@ export default function GameTable({
     const cardsToMove = [];
     for (const id of idsToMove) {
       const c = allCards.find(card => card.id === id);
-      if (c && !cardsToMove.some(existing => existing.id === c.id)) {
+      if (c && !cardsToMove.some(e => e.id === c.id)) {
         cardsToMove.push(c);
       }
     }
     if (cardsToMove.length === 0) return;
 
-    // Remove from target slot (if reordering within same slot) and from other slots
-    const targetGroupWithoutMoved = playerGroups[toGroupIndex].filter(c => !idsToMove.includes(c.id));
-    const newGroups = playerGroups.map((g, idx) => {
-      if (idx === toGroupIndex) return targetGroupWithoutMoved;
-      return g.filter(c => !idsToMove.includes(c.id));
-    });
+    const updated = playerGroups.map((g, idx) => {
+      const filtered = g.filter(c => !idsToMove.includes(c.id));
+      if (idx !== toGroupIndex) return filtered;
 
-    // Place cards into target slot at desired insertion point
-    const targetGroup = [...newGroups[toGroupIndex]];
-    if (insertIndex === 0) {
-      // First / beginning
-      targetGroup.unshift(...cardsToMove);
-    } else if (insertIndex > 0 && insertIndex < targetGroup.length) {
-      // Middle / between cards
-      targetGroup.splice(insertIndex, 0, ...cardsToMove);
-    } else {
-      // End / last
-      targetGroup.push(...cardsToMove);
-    }
-    newGroups[toGroupIndex] = targetGroup;
+      const copy = [...filtered];
+      if (insertIndex === 0) {
+        copy.unshift(...cardsToMove);
+      } else if (insertIndex > 0 && insertIndex < copy.length) {
+        copy.splice(insertIndex, 0, ...cardsToMove);
+      } else {
+        copy.push(...cardsToMove);
+      }
+      return copy;
+    }).filter(g => g.length > 0);
 
     playDrawSound();
-    vibrateMobile(30);
+    vibrateMobile(25);
     setSelectedCardIds([]);
-    onUpdateGroups(newGroups);
+    onUpdateGroups(updated);
   };
 
-  // Move selected card to a destination slot (default to end)
-  const handleSlotClick = (toGroupIndex) => {
-    if (selectedCardIds.length === 0) return;
-    const primaryId = selectedCardIds[selectedCardIds.length - 1];
-    handleMoveCard(primaryId, toGroupIndex, -1);
+  // Shift a single selected card left or right cleanly (great for mobile touch!)
+  const handleShiftSelectedCard = (direction) => {
+    if (selectedCardIds.length !== 1) return;
+    const targetId = selectedCardIds[0];
+
+    let gIdx = -1;
+    let cIdx = -1;
+    for (let i = 0; i < playerGroups.length; i++) {
+      const found = playerGroups[i].findIndex(c => c.id === targetId);
+      if (found !== -1) {
+        gIdx = i;
+        cIdx = found;
+        break;
+      }
+    }
+    if (gIdx === -1) return;
+
+    const newGroups = playerGroups.map(g => [...g]);
+    const currentGroup = newGroups[gIdx];
+    const [card] = currentGroup.splice(cIdx, 1);
+
+    if (direction === 'left') {
+      if (cIdx > 0) {
+        currentGroup.splice(cIdx - 1, 0, card);
+      } else if (gIdx > 0) {
+        newGroups[gIdx - 1].push(card);
+      } else {
+        currentGroup.unshift(card);
+      }
+    } else {
+      if (cIdx < currentGroup.length) {
+        currentGroup.splice(cIdx + 1, 0, card);
+      } else if (gIdx < newGroups.length - 1) {
+        newGroups[gIdx + 1].unshift(card);
+      } else {
+        currentGroup.push(card);
+      }
+    }
+
+    const cleaned = newGroups.filter(g => g.length > 0);
+    vibrateMobile(18);
+    onUpdateGroups(cleaned);
   };
 
   // Drag and Drop Handlers
@@ -370,50 +500,38 @@ export default function GameTable({
     }
   };
 
-  const handleDragOverSlot = (e) => {
-    e.preventDefault();
-    e.dataTransfer.dropEffect = 'move';
-  };
-
-  const handleDropOnSlot = (e, toGroupIndex) => {
-    e.preventDefault();
-    e.stopPropagation();
-    try {
-      const raw = e.dataTransfer.getData('text/plain');
-      if (raw) {
-        const { cardId } = JSON.parse(raw);
-        if (cardId) {
-          handleMoveCard(cardId, toGroupIndex, -1);
-          return;
-        }
-      }
-    } catch {}
-    if (selectedCardIds.length > 0) {
-      handleMoveCard(selectedCardIds[selectedCardIds.length - 1], toGroupIndex, -1);
-    }
-  };
-
   const handleDropOnCard = (e, toGroupIndex, toCardIndex) => {
     e.preventDefault();
     e.stopPropagation();
     let cardId = null;
     try {
       const raw = e.dataTransfer.getData('text/plain');
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        cardId = parsed.cardId;
-      }
+      if (raw) cardId = JSON.parse(raw).cardId;
     } catch {}
     if (!cardId && selectedCardIds.length > 0) {
       cardId = selectedCardIds[selectedCardIds.length - 1];
     }
     if (!cardId) return;
 
-    // Detect if cursor is in left half (place before) or right half (place after)
     const rect = e.currentTarget.getBoundingClientRect();
-    const isLeftHalf = (e.clientX - rect.left) < (rect.width / 2);
-    const insertPos = isLeftHalf ? toCardIndex : toCardIndex + 1;
-    handleMoveCard(cardId, toGroupIndex, insertPos);
+    const isLeftHalf = (e.clientX - rect.left) < rect.width / 2;
+    handleMoveCard(cardId, toGroupIndex, isLeftHalf ? toCardIndex : toCardIndex + 1);
+  };
+
+  const handleDropOnGroup = (e, toGroupIndex) => {
+    e.preventDefault();
+    e.stopPropagation();
+    let cardId = null;
+    try {
+      const raw = e.dataTransfer.getData('text/plain');
+      if (raw) cardId = JSON.parse(raw).cardId;
+    } catch {}
+    if (!cardId && selectedCardIds.length > 0) {
+      cardId = selectedCardIds[selectedCardIds.length - 1];
+    }
+    if (cardId) {
+      handleMoveCard(cardId, toGroupIndex, -1);
+    }
   };
 
   const handleDropOnDiscard = (e) => {
@@ -423,8 +541,8 @@ export default function GameTable({
     try {
       const raw = e.dataTransfer.getData('text/plain');
       if (raw) {
-        const data = JSON.parse(raw);
-        if (data.cardId) targetId = data.cardId;
+        const parsed = JSON.parse(raw);
+        if (parsed.cardId) targetId = parsed.cardId;
       }
     } catch {}
     if (targetId) {
@@ -446,20 +564,24 @@ export default function GameTable({
 
   const cardIdToDiscard = selectedCardIds[selectedCardIds.length - 1];
 
+  // Detect newly drawn card
+  const drawnCardObj = me?.hand?.find(c => c.id === (me?.lastDrawnCardId || newlyDrawnCardId)) ||
+    (isDiscardPhase && me?.hand?.length === 14 ? me.hand[me.hand.length - 1] : null);
+
   // Draw Card
   const handleDraw = (source) => {
     if (!isDrawPhase) {
-      if (isDiscardPhase) {
-        // Player tapped Discard Pile while in Discard phase!
+      if (isDiscardPhase && source === 'discard') {
         if (cardIdToDiscard) {
           handleDiscard();
-        } else if (newlyDrawnCardId) {
-          // If no card manually selected, automatically discard the newly drawn card!
-          onDiscardCard(newlyDrawnCardId);
+        } else if (drawnCardObj) {
+          playDiscardSound();
+          vibrateMobile(40);
+          onDiscardCard(drawnCardObj.id);
           setNewlyDrawnCardId(null);
           setSelectedCardIds([]);
         } else {
-          alert('കയ്യിൽ നിന്ന് ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Select a card from hand to discard)');
+          showToast('error', 'ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
         }
       }
       return;
@@ -477,7 +599,7 @@ export default function GameTable({
     if (!isDiscardPhase) return;
     const targetId = cardIdToDiscard || drawnCardObj?.id;
     if (!targetId) {
-      alert('കയ്യിൽ നിന്ന് ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
+      showToast('error', 'ഒഴിവാക്കേണ്ട കാർഡ് ടാപ്പ് ചെയ്ത് സെലക്ട് ചെയ്യുക (Tap a card to discard)');
       return;
     }
     playDiscardSound();
@@ -491,654 +613,455 @@ export default function GameTable({
   const handleAutoGroup = () => {
     if (!me?.hand) return;
     const sortedGroups = autoGroupCards(me.hand, room?.wildJoker);
+    playDrawSound();
+    vibrateMobile(25);
     onUpdateGroups(sortedGroups);
     setSelectedCardIds([]);
   };
 
-  // Drop
+  // Drop Round
   const handleDrop = () => {
     if (!isDrawPhase) return;
-    const dropPts = me.turnsPlayedThisRound === 0 ? room?.settings?.firstDrop : room?.settings?.middleDrop;
+    const dropPts = me?.turnsPlayedThisRound === 0 ? room?.settings?.firstDrop : room?.settings?.middleDrop;
     if (window.confirm(`Are you sure you want to Drop this round for ${dropPts} points? (ഡ്രോപ്പ് ചെയ്യണോ?)`)) {
       playDropSound();
       onDropRound();
     }
   };
 
-  // Declare
+  // Declare / Show
   const handleDeclare = (forcedCardId) => {
-    const targetCardId = forcedCardId || cardIdToDiscard;
+    const targetCardId = forcedCardId || cardIdToDiscard || (isDiscardPhase ? drawnCardObj?.id : null);
     if (!targetCardId) {
-      alert('ഷോ ചെയ്യാൻ കയ്യിൽ നിന്ന് 1 കാർഡ് ഫിനിഷ് സ്ലോട്ടിലേക്ക് സെലക്ട് ചെയ്യുക (Select 1 card to discard & finish)');
+      showToast('error', 'ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്യുക (Select 1 card to discard & Show)');
       return;
     }
     onDeclareHand(targetCardId);
     setSelectedCardIds([]);
-    setDeclareConfirm(false);
   };
 
-  // Check if Joker is revealed to this player
   const canSeeJoker = room?.wildJoker !== null;
   const isBlindMode = room?.settings?.jokerMode === 'blind';
+  const dropPoints = me?.turnsPlayedThisRound === 0
+    ? (room?.settings?.firstDrop ?? 20)
+    : (room?.settings?.middleDrop ?? 40);
 
-  // Drawn card detection for discard phase
-  const drawnCardObj = me?.hand?.find(c => c.id === (me?.lastDrawnCardId || newlyDrawnCardId)) ||
-    (isDiscardPhase && me?.hand?.length === 14 ? (me?.groups?.[0]?.[me.groups[0].length - 1] || me.hand[me.hand.length - 1]) : null);
-
-  // User requirement: "aa eduth card center sectionil kanikkunnille avide ath matram alla ozhivakkan vere card aan select cheiyunnathenil ath venam kanikkan ennit avide ulla ozhivakkal click cheithalum select cheitha card venm pokan"
-  const selectedCardObj = me?.hand?.find(c => c.id === cardIdToDiscard);
-  const activeDiscardCard = selectedCardObj || drawnCardObj;
-
-  // Quick discard the drawn card
-  const handleDiscardDrawnCard = () => {
-    if (drawnCardObj) {
-      playDiscardSound();
-      vibrateMobile(40);
-      onDiscardCard(drawnCardObj.id);
-      setSelectedCardIds([]);
-      setNewlyDrawnCardId(null);
-    }
-  };
+  const canShowNow = isDiscardPhase && (cardIdToDiscard || drawnCardObj);
+  const canDiscardNow = isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
 
   return (
-    <div className="flex-1 flex flex-col h-full felt-table overflow-hidden select-none relative">
-      {/* TOP BAR: Room info, Turn, Actions (Clean, spacious, un-congested alignment) */}
-      <div className="px-2.5 sm:px-4 py-1.5 landscape:px-2 landscape:py-0.5 landscape:h-8 bg-slate-950/90 border-b border-emerald-900/60 backdrop-blur-md flex items-center justify-between gap-2 z-20">
-        {/* Left: Room info */}
-        <div className="flex items-center gap-1.5 sm:gap-2 flex-1 justify-start min-w-0">
-          <span className="font-mono font-bold text-amber-400 text-xs landscape:text-[10px] px-2 py-0.5 bg-slate-900 rounded-lg border border-slate-700 shadow-inner">
-            {room?.code}
-          </span>
-          <span className="text-[11px] landscape:text-[10px] font-semibold text-slate-300 whitespace-nowrap">
-            R{room?.roundNumber}
-          </span>
-          {isBlindMode ? (
-            <span className="hidden md:inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-indigo-950 border border-indigo-700/60 text-indigo-300 font-semibold whitespace-nowrap">
-              <EyeOff className="w-3 h-3" /> Blind Joker
-            </span>
-          ) : (
-            <span className="hidden md:inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded bg-emerald-950 border border-emerald-700/60 text-emerald-300 font-semibold whitespace-nowrap">
-              <Eye className="w-3 h-3" /> Open Joker
-            </span>
-          )}
-        </div>
-
-        {/* Center: Turn Status (Sleek "YOU" badge with live circular timer ring & lives count) */}
-        <div className="flex items-center justify-center flex-shrink-0">
-          {isMyTurn ? (
-            <div className="flex items-center gap-2 px-2.5 py-1 rounded-2xl bg-gradient-to-r from-amber-950/80 via-slate-950 to-amber-950/80 border border-amber-500/70 shadow-lg ring-1 ring-amber-400/50">
-              {/* Circular Timeout Ring */}
-              <TurnTimerCircle timeLeft={timeLeft} totalTime={turnTimeoutSec} size={36} strokeWidth={3.5} />
-
-              {/* YOU & Lives Counter */}
-              <div className="flex flex-col items-start leading-none pr-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-sm sm:text-base font-black text-amber-300 tracking-wider drop-shadow">
-                    YOU
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 rounded-full bg-slate-900 border border-rose-500/70 text-rose-300 font-black text-[10px] sm:text-[11px] flex items-center gap-0.5 shadow-sm"
-                    title="നിങ്ങളുടെ ബാക്കി ലൈഫുകൾ (Remaining Lives)"
-                  >
-                    ❤️ {me?.lives !== undefined ? me.lives : 5}
-                  </span>
-                </div>
-                <span className="text-[9px] text-amber-200/80 font-bold mt-0.5 whitespace-nowrap">
-                  {isDrawPhase ? 'Draw 1 card' : (handEval.isValidDeclare ? '🏆 Show!' : 'Discard 1 card')}
-                </span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 px-2 py-1 rounded-2xl bg-slate-900/90 border border-slate-700/60 shadow-md">
-              {/* Active Opponent Circular Timeout Ring */}
-              <TurnTimerCircle timeLeft={timeLeft} totalTime={turnTimeoutSec} size={32} strokeWidth={3} />
-
-              <div className="flex flex-col items-start leading-none pr-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="text-xs sm:text-sm font-bold text-slate-200 truncate max-w-[85px] sm:max-w-[120px]">
-                    {room?.players?.find(p => p.id === room.currentTurnPlayerId)?.name || 'Waiting...'}
-                  </span>
-                  <span
-                    className="px-1.5 py-0.5 rounded-full bg-slate-950 border border-slate-700 text-rose-300 font-bold text-[9px] sm:text-[10px] flex items-center gap-0.5"
-                    title="My Remaining Lives"
-                  >
-                    ❤️ {me?.lives !== undefined ? me.lives : 5}
-                  </span>
-                </div>
-                <span className="text-[9px] text-slate-400 font-medium mt-0.5 whitespace-nowrap">
-                  Thinking...
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* Right: Actions (Cleanly aligned, without congestion) */}
-        <div className="flex items-center gap-1 sm:gap-1.5 flex-1 justify-end">
+    <div className="flex-1 flex flex-col h-full w-full casino-room-bg overflow-hidden select-none relative text-white">
+      {/* ================================================================
+          1. CLEAN FLOATING TOP CORNER CONTROLS (Zero clutter / congestion!)
+         ================================================================ */}
+      <div className="absolute top-0 inset-x-0 px-2.5 sm:px-4 py-1.5 flex items-center justify-between z-30 pointer-events-none">
+        {/* Top-Left: Back, Room Info, Joker Mode */}
+        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           <button
-            onClick={toggleFullscreen}
-            className="p-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-amber-300 border border-slate-700 active:scale-95 transition-all cursor-pointer shadow-sm"
-            title="സ്ക്രീൻ തിരിക്കുക / Rotate Screen"
+            type="button"
+            onClick={handleExitMatch}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#5c1125]/90 hover:bg-[#7a1731] border border-rose-300/35 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+            title="Quit / Back to Home"
           >
-            <Smartphone className="w-3.5 h-3.5 rotate-90 text-amber-400" />
+            <ArrowLeft className="w-4 h-4 text-white" />
+          </button>
+
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/55 border border-white/15 backdrop-blur-md shadow-md">
+            <span className="font-mono font-black text-amber-300 text-xs">{room?.code}</span>
+            <span className="text-white/30">•</span>
+            <span className="text-[11px] font-bold text-slate-200">R{room?.roundNumber}</span>
+          </div>
+
+          <span
+            className={`hidden sm:inline-flex items-center gap-1 text-[10px] px-2 py-1 rounded-xl border font-bold backdrop-blur-md ${
+              isBlindMode
+                ? 'bg-indigo-950/80 border-indigo-400/40 text-indigo-200'
+                : 'bg-emerald-950/80 border-emerald-400/40 text-emerald-200'
+            }`}
+          >
+            {isBlindMode ? <EyeOff className="w-3 h-3" /> : <Eye className="w-3 h-3" />}
+            {isBlindMode ? 'Blind' : 'Open'}
+          </span>
+        </div>
+
+        {/* Top-Right: Sound, Scoreboard, +Player, Rotate */}
+        <div className="flex items-center gap-1.5 pointer-events-auto">
+          <button
+            type="button"
+            onClick={toggleFullscreen}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center justify-center text-amber-300 shadow-lg active:scale-95 transition-all cursor-pointer"
+            title="Fullscreen / Landscape"
+          >
+            <Smartphone className="w-4 h-4 rotate-90" />
           </button>
           <button
+            type="button"
             onClick={onToggleSound}
-            className="p-1.5 rounded-xl bg-slate-900/80 hover:bg-slate-800 text-slate-300 border border-slate-700 active:scale-95 transition-all cursor-pointer shadow-sm"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
             title="Toggle Sound"
           >
-            {soundEnabled ? <Volume2 className="w-3.5 h-3.5 text-emerald-400" /> : <VolumeX className="w-3.5 h-3.5 text-slate-500" />}
+            {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
           </button>
           <button
+            type="button"
+            onClick={() => setShowAddPlayerModal(true)}
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#5c1125]/90 hover:bg-[#7a1731] border border-rose-300/35 flex items-center justify-center text-rose-100 shadow-lg active:scale-95 transition-all cursor-pointer"
+            title="Add Player"
+          >
+            <UserPlus className="w-4 h-4" />
+          </button>
+          <button
+            type="button"
             onClick={onOpenScoreboard}
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-xl bg-amber-950/60 hover:bg-amber-900/60 border border-amber-600/50 text-amber-300 text-xs font-semibold active:scale-95 transition-all cursor-pointer shadow-sm"
-            title="View Scoreboard"
+            className="h-8 sm:h-9 px-2.5 rounded-xl bg-[#5c1125]/90 hover:bg-[#7a1731] border border-amber-400/50 flex items-center gap-1 text-amber-300 font-bold text-xs shadow-lg active:scale-95 transition-all cursor-pointer"
+            title="Scoreboard"
           >
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span className="hidden sm:inline text-[11px]">Score</span>
-          </button>
-          <button
-            onClick={() => setShowAddPlayerModal(true)}
-            className="flex items-center gap-1 px-1.5 sm:px-2 py-1 sm:py-1.5 rounded-xl bg-indigo-950/70 hover:bg-indigo-900/80 border border-indigo-600/50 text-indigo-300 text-xs font-semibold active:scale-95 transition-all cursor-pointer shadow-sm"
-            title="Add Player mid-game (കളിക്കാരനെ ചേർക്കുക)"
-          >
-            <UserPlus className="w-3.5 h-3.5 text-indigo-400" />
-            <span className="hidden md:inline text-[11px]">+Player</span>
-          </button>
-          <button
-            onClick={handleExitMatch}
-            className="flex items-center gap-1 px-2 py-1 sm:py-1.5 rounded-xl bg-rose-950/70 hover:bg-rose-900/80 border border-rose-600/50 text-rose-300 text-xs font-semibold active:scale-95 transition-all cursor-pointer shadow-sm"
-            title="Exit / Close Match (കളി നിർത്തുക)"
-          >
-            <LogOut className="w-3.5 h-3.5 text-rose-400" />
-            <span className="text-[11px]">Exit</span>
+            <span className="hidden sm:inline">Score</span>
           </button>
         </div>
       </div>
 
-      {/* OPPONENTS STRIP */}
-      <div className="px-2 py-1 landscape:py-0.5 landscape:h-7 bg-black/30 border-b border-emerald-950/80 flex items-center justify-around gap-1 sm:gap-2 overflow-x-auto no-scrollbar z-10">
-        {room?.players
-          ?.filter(p => p.id !== playerId)
-          .map(opp => {
-            const isOppTurn = room.currentTurnPlayerId === opp.id;
-            const isEliminated = room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints;
+      {/* ================================================================
+          2. SHOW REVIEW BANNER (When someone declares)
+         ================================================================ */}
+      {room?.state === 'show_review' && (
+        <div className="absolute top-11 inset-x-3 sm:inset-x-10 z-40 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-amber-950/95 border-2 border-amber-400 shadow-2xl flex items-center justify-between gap-3 backdrop-blur-md">
+          <div className="flex items-center gap-2 min-w-0">
+            <Trophy className="w-5 h-5 text-amber-400 flex-shrink-0 animate-bounce" />
+            <div className="truncate">
+              <div className="text-xs sm:text-sm font-black text-amber-300 truncate">
+                🔥 അപ്പേട്ടൻ കീ! ({room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു!)
+              </div>
+              <div className="text-[10px] text-slate-300 truncate">
+                കാർഡുകൾ ഗ്രൂപ്പ് ചെയ്ത് പോയിന്റ് കുറച്ച ശേഷം Approve ചെയ്യുക.
+              </div>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onApproveShow}
+            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 flex items-center gap-1 flex-shrink-0 cursor-pointer"
+          >
+            <CheckCircle2 className="w-4 h-4" />
+            <span>Approve ({handEval.points}p)</span>
+          </button>
+        </div>
+      )}
 
-            return (
-              <div
-                key={opp.id}
-                className={`flex items-center gap-1.5 sm:gap-2 px-2 sm:px-2.5 py-0.5 sm:py-1 rounded-xl border transition-all ${
-                  isOppTurn
-                    ? 'bg-amber-950/40 border-amber-500/70 shadow-sm ring-1 ring-amber-400/50'
-                    : isEliminated
-                    ? 'bg-rose-950/20 border-rose-900/40 opacity-50'
-                    : opp.status === 'dropped'
-                    ? 'bg-slate-900/40 border-slate-700/40 opacity-70'
-                    : 'bg-slate-900/60 border-slate-800'
-                }`}
-              >
-                <div className="relative">
-                  <div className="w-5 h-5 sm:w-6 sm:h-6 rounded-lg bg-slate-800 text-slate-200 flex items-center justify-center font-bold text-[10px] sm:text-xs border border-slate-700">
-                    {opp.isBot ? '🤖' : opp.name.charAt(0).toUpperCase()}
+      {/* ================================================================
+          3. CENTER STAGE: CLASSIC CRIMSON OVAL CASINO TABLE & OPPONENTS
+         ================================================================ */}
+      <div className="flex-1 relative flex items-center justify-center px-6 sm:px-14 pt-9 sm:pt-11 pb-2 min-h-0">
+        {/* Oval Table Outer Metallic Bevel Rim */}
+        <div className="relative w-full max-w-[780px] h-full max-h-[270px] sm:max-h-[340px] landscape:max-h-[235px] md:landscape:max-h-[310px] rounded-[999px] crimson-oval-rim p-[6px] sm:p-[9px] flex items-center justify-center">
+          {/* Inner Crimson Velvet Felt */}
+          <div className="w-full h-full rounded-[999px] crimson-felt-surface relative flex items-center justify-center">
+            {/* Subtle Inner Oval Felt Line Decoration */}
+            <div className="absolute inset-3 sm:inset-5 rounded-[999px] border border-amber-300/15 pointer-events-none" />
+
+            {/* OPPONENTS SEATED AROUND THE UPPER RIM OF THE OVAL */}
+            {opponents.map((opp, idx) => {
+              const isOppTurn = room.currentTurnPlayerId === opp.id;
+              const isEliminated = room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints;
+              const seatClass = getOpponentSeatClass(idx, opponents.length);
+
+              return (
+                <div
+                  key={opp.id}
+                  className={`absolute ${seatClass} z-20 flex flex-col items-center pointer-events-auto`}
+                >
+                  {/* Opponent Name Above Avatar */}
+                  <div className="px-2 py-[1px] rounded-full bg-black/70 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow">
+                    {opp.name}
                   </div>
-                  {isOppTurn && (
-                    <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>
+
+                  {/* Circular Avatar with Active Timer Ring */}
+                  <div className={`rounded-full ${isEliminated || opp.status === 'dropped' ? 'opacity-55 grayscale' : ''}`}>
+                    <AvatarTimerRing
+                      name={opp.name}
+                      isBot={opp.isBot}
+                      isActive={isOppTurn && room?.state === 'playing'}
+                      timeLeft={timeLeft}
+                      totalTime={turnTimeoutSec}
+                      size={44}
+                    />
+                  </div>
+
+                  {/* Compact Info Pill Below Avatar */}
+                  <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-black/80 border border-amber-500/30 text-[9px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
+                    {isEliminated ? (
+                      <span className="text-rose-400 font-black">OUT</span>
+                    ) : opp.status === 'dropped' ? (
+                      <span className="text-amber-300 font-black">DROP</span>
+                    ) : (
+                      <>
+                        <span className="text-rose-300">❤️{opp.lives !== undefined ? opp.lives : 5}</span>
+                        <span className="text-white/30">•</span>
+                        <span className="text-amber-200">{opp.score}p</span>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+
+            {/* ========================================================
+                TABLE CENTER 3 STATIONS:
+                [Tilted Wild Joker + Draw Deck]  [SHOW HERE]  [Discard Pile ▶]
+               ======================================================== */}
+            <div className="flex items-center justify-center gap-5 sm:gap-10 md:gap-14 z-10 -mt-3 sm:-mt-5">
+              {/* STATION 1: TILTED WILD JOKER UNDER CLOSED DRAW DECK */}
+              <div className="relative flex items-center">
+                {/* Wild Joker / Blind Joker peeking out from underneath on the left */}
+                <div
+                  className="relative -mr-6 sm:-mr-8 -rotate-12 translate-y-0.5 z-0 transition-transform hover:-translate-x-1"
+                  title={canSeeJoker ? 'Wild Joker Card' : 'Hidden Blind Joker'}
+                >
+                  {canSeeJoker ? (
+                    <CardView
+                      card={room?.wildJoker}
+                      isJoker={true}
+                      disabled={true}
+                      size="sm"
+                    />
+                  ) : (
+                    <CardView
+                      isBlindHidden={true}
+                      disabled={true}
+                      size="sm"
+                    />
                   )}
                 </div>
 
-                <div className="flex flex-col leading-tight">
-                  <span className="text-[10px] sm:text-[11px] font-bold text-slate-200 truncate max-w-[80px]">
-                    {opp.name}
-                  </span>
-                  <div className="flex items-center gap-1 text-[8px] sm:text-[9px] text-slate-400">
-                    {isEliminated ? (
-                      <span className="text-rose-400 font-bold">OUT</span>
-                    ) : opp.status === 'dropped' ? (
-                      <span className="text-amber-400 font-bold">DROPPED</span>
-                    ) : (
-                      <>
-                        <span>🎴 {opp.cardCount || 13}</span>
-                        <span className="text-rose-400 font-bold">❤️{opp.lives !== undefined ? opp.lives : 5}</span>
-                      </>
-                    )}
-                    <span>• {opp.score}p</span>
-                    {isOppTurn && (
-                      <span className="text-amber-300 font-black ml-0.5 bg-amber-950/80 px-1 py-0.2 rounded border border-amber-500/40 animate-pulse">
-                        ⏱️{timeLeft}s
-                      </span>
-                    )}
-                  </div>
+                {/* Closed Draw Deck on Top */}
+                <div className="relative z-10 flex flex-col items-center">
+                  <CardBack
+                    count={room?.deckCount ?? 50}
+                    isActive={isDrawPhase}
+                    onClick={() => handleDraw('deck')}
+                    className={`w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17 ${
+                      isDrawPhase ? 'animate-pulse' : ''
+                    }`}
+                  />
+                  {isDrawPhase && (
+                    <span className="absolute -bottom-4 whitespace-nowrap text-[8px] sm:text-[9px] font-black text-amber-200 bg-black/75 px-1.5 py-[1px] rounded-full border border-amber-400/60 shadow">
+                      TAP DRAW
+                    </span>
+                  )}
                 </div>
               </div>
-            );
-          })}
-      </div>
 
-      {/* CENTER TABLE FELT: Draw Piles, Cut Joker, Discard Pile, Score Counter */}
-      <div className="flex-1 flex flex-col justify-between p-1.5 sm:p-2 relative z-10 overflow-y-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        {/* SHOW REVIEW BANNER (User requirement: rearrange cards to minimize points before approving show) */}
-        {room?.state === 'show_review' && (
-          <div className="p-3 my-1.5 rounded-2xl bg-gradient-to-r from-amber-950 via-slate-900 to-amber-950 border-2 border-amber-400 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-3 animate-fadeIn z-30">
-            <div className="flex items-center gap-2.5">
-              <div className="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-400/40 flex items-center justify-center flex-shrink-0 animate-bounce">
-                <Trophy className="w-5 h-5" />
-              </div>
-              <div className="text-left">
-                <div className="text-sm sm:text-base font-black text-amber-300 flex items-center gap-1.5 flex-wrap">
-                  <span className="text-amber-400 text-lg animate-pulse">🔥</span>
-                  <span className="text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 drop-shadow">
-                    അപ്പേട്ടൻ കീ!
-                  </span>
-                  <span className="text-white text-xs sm:text-sm font-extrabold">
-                    ({room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു!)
-                  </span>
-                </div>
-                <div className="text-[11px] text-slate-300 mt-0.5">
-                  പോയിന്റ് കുറയ്ക്കാൻ കാർഡുകൾ താഴത്തെ സ്ലോട്ടുകളിൽ ക്രമീകരിക്കുക. ശേഷം സമർപ്പിക്കുക.
-                </div>
-              </div>
-            </div>
-
-            <button
-              onClick={onApproveShow}
-              className="px-4 py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all flex items-center gap-1.5 cursor-pointer flex-shrink-0 animate-pulse"
-            >
-              <CheckCircle2 className="w-4 h-4" />
-              <span>സമർപ്പിക്കുക / Approve ({handEval.points} pts)</span>
-            </button>
-          </div>
-        )}
-        {/* Table Center Row: Decks & Joker & Drawn Card (Luxury Felt Plate) */}
-        <div className="inline-flex items-center justify-center gap-2.5 sm:gap-6 my-auto py-1 px-3 sm:px-6 mx-auto rounded-2xl bg-black/40 border border-amber-500/20 shadow-2xl backdrop-blur-sm">
-          {/* Closed Deck (Draw) - Full size matching standard cards */}
-          <div className="flex flex-col items-center">
-            <div
-              onClick={() => handleDraw('deck')}
-              className={`
-                relative w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl bg-gradient-to-br from-blue-900 via-indigo-950 to-slate-900 border-2 border-blue-400 shadow-2xl flex flex-col items-center justify-between p-1 select-none cursor-pointer transition-all active:scale-95
-                ${isDrawPhase ? 'ring-4 ring-amber-400 animate-pulse shadow-amber-500/50' : 'hover:border-blue-300'}
-              `}
-              title="Draw Deck: ഇവിടെ തൊട്ടാൽ കാർഡ് എടുക്കാം"
-            >
-              <div className="w-full flex justify-between items-center px-1">
-                <span className="text-[9px] sm:text-[10px] font-black text-amber-300">DRAW</span>
-                <span className="text-xs sm:text-sm">🎴</span>
-              </div>
-              <div className="w-9 h-13 sm:w-12 sm:h-17 landscape:w-8 landscape:h-12 rounded-lg border border-blue-400/40 bg-blue-950/70 flex flex-col items-center justify-center shadow-inner">
-                <span className="text-sm sm:text-xl landscape:text-xs">🃏</span>
-                <span className="text-[10px] sm:text-xs font-black text-blue-200 mt-0.5">
-                  {room?.deckCount ?? 50}
-                </span>
-              </div>
-              <span className="text-[8px] sm:text-[9px] font-black text-amber-400/90 uppercase tracking-widest">
-                {isDrawPhase ? 'TAP TO DRAW' : 'CARDS'}
-              </span>
-            </div>
-            <span className="text-[9px] sm:text-[11px] font-black text-amber-300 mt-1 sm:mt-1.5 uppercase tracking-wide flex items-center gap-1">
-              <span>കാർഡ് വലിക്കുക</span>
-              {isDrawPhase && <span className="w-2 h-2 rounded-full bg-amber-400 animate-ping"></span>}
-            </span>
-          </div>
-
-          {/* Cut Joker Card */}
-          <div className="flex flex-col items-center">
-            <div className="relative">
-              {canSeeJoker ? (
-                <CardView
-                  card={room?.wildJoker}
-                  isJoker={true}
-                  disabled={true}
-                />
-              ) : (
-                <CardView isBlindHidden={true} disabled={true} />
-              )}
-            </div>
-            <span className="text-[8px] sm:text-[10px] font-black text-amber-300 mt-0.5 uppercase tracking-tight flex items-center gap-1">
-              <Sparkles className="w-2.5 h-2.5 sm:w-3 sm:h-3 text-amber-400" />
-              {canSeeJoker ? 'Wild Joker' : 'Hidden Joker'}
-            </span>
-          </div>
-
-          {/* Discard Pile (Open Card) */}
-          <div className="flex flex-col items-center">
-            <div
-              onClick={() => handleDraw('discard')}
-              onDragOver={(e) => { e.preventDefault(); }}
-              onDrop={handleDropOnDiscard}
-              className={`relative transition-all ${
-                isDrawPhase && room?.topDiscard
-                  ? 'ring-4 ring-amber-400/80 rounded-xl cursor-pointer active:scale-95 animate-pulse'
-                  : isDiscardPhase
-                  ? 'ring-2 ring-emerald-400/80 rounded-xl cursor-pointer active:scale-95'
-                  : ''
-              }`}
-            >
-              {room?.topDiscard ? (
-                <CardView
-                  card={room.topDiscard}
-                  isJoker={isCardJoker(room.topDiscard, room?.wildJoker)}
-                  disabled={!isDrawPhase && !isDiscardPhase}
-                />
-              ) : (
-                <div className="w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl border-2 border-dashed border-emerald-600/40 bg-emerald-950/30 flex items-center justify-center text-[9px] sm:text-[10px] text-emerald-400/60 font-semibold uppercase text-center p-1">
-                  {isDiscardPhase ? 'Drop here' : 'Empty'}
-                </div>
-              )}
-            </div>
-            <span className="text-[8px] sm:text-[10px] font-bold text-slate-300 mt-1 sm:mt-1.5 uppercase tracking-tight">
-              {isDrawPhase && room?.topDiscard
-                ? 'Tap to Draw'
-                : isDiscardPhase
-                ? 'Drop to Discard'
-                : 'Discard Pile'}
-            </span>
-          </div>
-
-          {/* FINISH / DECLARE SLOT (Indian Rummy Standard Finish Slot) */}
-          <div className="flex flex-col items-center">
-            <div
-              onClick={() => {
-                if (cardIdToDiscard) {
-                  handleDeclare(cardIdToDiscard);
-                } else if (drawnCardObj) {
-                  handleDeclare(drawnCardObj.id);
-                } else {
-                  alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
-                }
-              }}
-              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-              onDrop={(e) => {
-                e.preventDefault();
-                let cid = selectedCardIds[selectedCardIds.length - 1];
-                try {
-                  const raw = e.dataTransfer.getData('text/plain');
-                  if (raw) {
-                    const parsed = JSON.parse(raw);
-                    if (parsed.cardId) cid = parsed.cardId;
-                  }
-                } catch {}
-                if (cid) {
-                  handleDeclare(cid);
-                }
-              }}
-              className={`w-16 h-23 sm:w-20 sm:h-28 landscape:w-15 landscape:h-21 rounded-xl border-2 flex flex-col items-center justify-center text-center p-1 cursor-pointer transition-all ${
-                handEval.isValidDeclare
-                  ? 'border-amber-400 bg-gradient-to-b from-amber-500/30 to-amber-900/40 ring-4 ring-amber-400 animate-pulse text-amber-200'
-                  : 'border-dashed border-slate-600/50 bg-slate-900/40 hover:border-amber-400/60 text-slate-400'
-              }`}
-              title="Finish Slot: സെലക്ട് ചെയ്ത കാർഡ് ഇവിടെ ഇട്ട് ഷോ ചെയ്യാം"
-            >
-              <Trophy className={`w-5 h-5 sm:w-7 sm:h-7 ${handEval.isValidDeclare ? 'text-amber-400 animate-bounce' : 'text-slate-500'}`} />
-              <span className="text-[9px] sm:text-xs font-black uppercase tracking-tight mt-1">
-                {handEval.isValidDeclare ? 'SHOW!' : 'FINISH'}
-              </span>
-            </div>
-            <span className="text-[8px] sm:text-[10px] font-bold text-amber-400/90 mt-1 sm:mt-1.5 uppercase tracking-tight">
-              Finish Slot
-            </span>
-          </div>
-        </div>
-
-        {/* Real-time Hand Score & Declarable Status Banner */}
-        <div className="my-0.5 px-2.5 sm:px-3 py-1.5 rounded-xl bg-black/75 border border-emerald-800/80 backdrop-blur-md flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-xs">
-          <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-            <div className="flex items-center gap-1.5">
-              <span className="text-slate-400 text-[10px] sm:text-[11px]">കാർഡുകൾ:</span>
-              <span className={`text-[10px] sm:text-xs font-black px-1.5 sm:px-2 py-0.5 rounded-lg ${
-                me?.hand?.length === 14 ? 'bg-amber-500 text-slate-950 animate-pulse' : 'bg-emerald-950 text-emerald-300 border border-emerald-700/60'
-              }`}>
-                {me?.hand?.length || 13} / 13 {me?.hand?.length === 14 ? '(1 ഒഴിവാക്കണം)' : ''}
-              </span>
-            </div>
-
-            <div className="flex items-center gap-1">
-              <span className="text-slate-400 text-[10px] sm:text-[11px]">പോയിന്റ്:</span>
-              <span
-                className={`font-black text-xs sm:text-sm px-1.5 sm:px-2 py-0.5 rounded-lg ${
-                  handEval.isValidDeclare
-                    ? 'bg-emerald-500 text-slate-950 animate-pulse'
-                    : handEval.points <= 20
-                    ? 'bg-emerald-900/60 text-emerald-300 font-mono'
-                    : 'bg-rose-950/60 text-rose-300 font-mono'
-                }`}
-              >
-                {handEval.points} pts
-              </span>
-            </div>
-
-            {selectedCardIds.length > 0 && (
-              <div className="flex items-center gap-1 bg-blue-950/70 border border-blue-500/60 px-2 py-0.5 rounded-lg">
-                <span className="text-[10px] sm:text-[11px] font-bold text-blue-300">
-                  {selectedCardIds.length} cards
-                </span>
-                <button
-                  type="button"
-                  onClick={handleClearSelection}
-                  className="text-[10px] text-blue-400 hover:text-white font-bold ml-1 cursor-pointer"
-                  title="Clear selection"
-                >
-                  ✕
-                </button>
-              </div>
-            )}
-
-            <div className="hidden sm:flex items-center gap-2 text-[10px] sm:text-[11px]">
-              <span className={`flex items-center gap-1 ${handEval.hasPure ? 'text-emerald-400 font-semibold' : 'text-slate-500'}`}>
-                {handEval.hasPure ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} Pure
-              </span>
-              <span className={`flex items-center gap-1 ${handEval.hasSecond ? 'text-blue-400 font-semibold' : 'text-slate-500'}`}>
-                {handEval.hasSecond ? <CheckCircle2 className="w-3.5 h-3.5" /> : <XCircle className="w-3.5 h-3.5" />} 2nd
-              </span>
-            </div>
-          </div>
-
-          {/* Quick Discard / Declare Action Buttons inside the main middle banner (Right above player cards for instant reach) */}
-          <div className="flex items-center gap-1 sm:gap-2 flex-shrink-0">
-            {isDiscardPhase && (
-              <button
-                type="button"
-                onClick={handleDiscard}
-                className={`px-3 py-1.5 rounded-xl font-black text-xs sm:text-sm active:scale-95 transition-all flex items-center gap-1.5 shadow-lg ${
-                  cardIdToDiscard || drawnCardObj
-                    ? 'bg-gradient-to-r from-amber-400 via-amber-500 to-yellow-400 text-slate-950 ring-2 ring-white animate-pulse cursor-pointer'
-                    : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-60'
-                }`}
-                title="സെലക്ട് ചെയ്ത കാർഡ് ഒഴിവാക്കുക"
-              >
-                <ArrowRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-slate-950" />
-                <span className="whitespace-nowrap">
-                  {cardIdToDiscard ? 'Discard (ഒഴിവാക്കുക)' : 'കാർഡ് ഒഴിവാക്കുക'}
-                </span>
-              </button>
-            )}
-
-            {handEval.isValidDeclare && (
-              <button
+              {/* STATION 2: CENTER "SHOW HERE" FINISH SLOT */}
+              <div
                 onClick={() => {
-                  if (cardIdToDiscard) {
-                    handleDeclare(cardIdToDiscard);
-                  } else if (drawnCardObj) {
-                    handleDeclare(drawnCardObj.id);
+                  if (canShowNow) {
+                    handleDeclare();
                   } else {
-                    alert('ഷോ ചെയ്യാനായി കയ്യിൽ നിന്നൊരു കാർഡ് സെലക്ട് ചെയ്യുക (Select a card to finish)');
+                    showToast('error', 'ഷോ ചെയ്യാൻ 1 കാർഡ് സെലക്ട് ചെയ്ത് ഇവിടെ ടാപ്പ് ചെയ്യുക');
                   }
                 }}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 text-slate-950 font-black shadow-lg animate-bounce text-xs sm:text-sm border-2 border-white cursor-pointer active:scale-95 flex-shrink-0 whitespace-nowrap"
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  let cid = selectedCardIds[selectedCardIds.length - 1];
+                  try {
+                    const raw = e.dataTransfer.getData('text/plain');
+                    if (raw) {
+                      const parsed = JSON.parse(raw);
+                      if (parsed.cardId) cid = parsed.cardId;
+                    }
+                  } catch {}
+                  if (cid) handleDeclare(cid);
+                }}
+                className={`w-12 h-18 sm:w-15 sm:h-21 landscape:w-12 landscape:h-17 rounded-lg border-2 flex flex-col items-center justify-center text-center px-1 transition-all cursor-pointer select-none ${
+                  handEval.isValidDeclare && isDiscardPhase
+                    ? 'border-amber-300 bg-amber-500/35 ring-4 ring-amber-400/70 animate-pulse text-amber-100 shadow-[0_0_24px_rgba(251,191,36,0.7)]'
+                    : 'border-white/20 bg-black/25 hover:bg-black/35 text-rose-100/80'
+                }`}
+                title="SHOW HERE: സെലക്ട് ചെയ്ത കാർഡ് ഇവിടെ ഇട്ട് ഷോ ചെയ്യാം"
               >
-                <Sparkles className="w-4 h-4 text-slate-950" />
-                <span>🏆 JAICHU! SHOW</span>
-              </button>
-            )}
+                <span className="text-[10px] sm:text-xs font-black tracking-tight leading-tight uppercase drop-shadow">
+                  SHOW
+                  <br />
+                  HERE
+                </span>
+              </div>
+
+              {/* STATION 3: OPEN DISCARD PILE + GREEN ARROW INDICATOR */}
+              <div className="relative flex items-center gap-1.5 sm:gap-2">
+                <div
+                  onClick={() => handleDraw('discard')}
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={handleDropOnDiscard}
+                  className={`relative rounded-lg transition-all cursor-pointer active:scale-95 ${
+                    isDrawPhase && room?.topDiscard
+                      ? 'ring-3 ring-amber-400 shadow-[0_0_18px_rgba(251,191,36,0.65)]'
+                      : isDiscardPhase
+                      ? 'ring-3 ring-emerald-400 shadow-[0_0_18px_rgba(52,211,153,0.65)]'
+                      : ''
+                  }`}
+                  title={isDrawPhase ? 'Tap to draw open card' : 'Drop or tap to discard'}
+                >
+                  {room?.topDiscard ? (
+                    <CardView
+                      card={room.topDiscard}
+                      isJoker={isCardJoker(room.topDiscard, room?.wildJoker)}
+                      disabled={!isDrawPhase && !isDiscardPhase}
+                      size="sm"
+                    />
+                  ) : (
+                    <div className="w-12 h-18 sm:w-14 sm:h-20 landscape:w-12 landscape:h-17 rounded-lg border-2 border-dashed border-white/30 bg-black/25 flex items-center justify-center text-[8px] font-bold uppercase text-white/60 text-center p-1">
+                      {isDiscardPhase ? 'DROP' : 'EMPTY'}
+                    </div>
+                  )}
+                </div>
+
+                {/* Classic Green Pointer Arrow right beside Discard Pile */}
+                <div
+                  className={`w-0 h-0 border-y-[8px] border-y-transparent border-l-[12px] transition-opacity ${
+                    isMyTurn
+                      ? 'border-l-lime-400 drop-shadow-[0_0_8px_rgba(163,230,53,0.9)] animate-pulse opacity-100'
+                      : 'border-l-lime-400/35 opacity-60'
+                  }`}
+                />
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* VALIDATION TOAST BANNER */}
-        {validationToast && (
-          <div className={`my-1.5 px-3.5 py-2.5 rounded-2xl text-xs font-bold shadow-2xl flex items-center justify-between border-2 animate-bounce z-30 ${
-            validationToast.type === 'error'
-              ? 'bg-rose-950 border-rose-500 text-rose-100 shadow-rose-900/50'
-              : 'bg-emerald-950 border-emerald-400 text-emerald-100 shadow-emerald-900/50'
-          }`}>
-            <span className="leading-snug">{validationToast.message}</span>
-            <button
-              onClick={() => setValidationToast(null)}
-              className="ml-3 p-1 rounded-lg bg-black/40 hover:bg-black/60 text-white font-black text-xs"
-            >
-              ✕
-            </button>
-          </div>
-        )}
+        {/* FLOATING RIGHT-EDGE QUICK SORT BUTTON (Exact placement like screenshot!) */}
+        <button
+          type="button"
+          onClick={handleAutoGroup}
+          className="absolute right-2 sm:right-4 top-1/2 -translate-y-1/2 z-30 flex flex-col items-center justify-center w-11 h-12 sm:w-12 sm:h-14 rounded-xl bg-slate-900/85 hover:bg-slate-800 border border-white/25 shadow-xl active:scale-95 transition-all cursor-pointer"
+          title="Auto Sort Cards (കാർഡുകൾ ക്രമീകരിക്കുക)"
+        >
+          <RotateCcw className="w-4 h-4 sm:w-5 sm:h-5 text-emerald-400" />
+          <span className="text-[9px] font-black tracking-wide text-white uppercase mt-0.5">SORT</span>
+        </button>
+      </div>
 
-        {/* 5 SET BOXES (3-Row Layout: 1 box on top row full-width, 2 boxes in row 2, 2 boxes in row 3) */}
-        <div className="grid grid-cols-2 gap-1.5 sm:gap-2.5 my-1 sm:my-1.5 overflow-visible pt-4 sm:pt-6 pb-2">
+      {/* ================================================================
+          4. FLOATING SINGLE-CARD SHIFT HELPER (When 1 card is selected)
+         ================================================================ */}
+      {selectedCardIds.length > 0 && (
+        <div className="absolute bottom-[132px] sm:bottom-[156px] landscape:bottom-[124px] md:landscape:bottom-[146px] left-1/2 -translate-x-1/2 z-40 flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-black/80 border border-sky-400/50 backdrop-blur-md shadow-xl">
+          {selectedCardIds.length === 1 && (
+            <>
+              <button
+                type="button"
+                onClick={() => handleShiftSelectedCard('left')}
+                className="p-1 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-300 active:scale-90 cursor-pointer"
+                title="Move card left"
+              >
+                <ChevronLeft className="w-3.5 h-3.5" />
+              </button>
+              <span className="text-[10px] font-bold text-sky-200 px-1">Move / Tap +Add</span>
+              <button
+                type="button"
+                onClick={() => handleShiftSelectedCard('right')}
+                className="p-1 rounded-full bg-slate-800 hover:bg-slate-700 text-amber-300 active:scale-90 cursor-pointer"
+                title="Move card right"
+              >
+                <ChevronRight className="w-3.5 h-3.5" />
+              </button>
+            </>
+          )}
+          {selectedCardIds.length > 1 && (
+            <span className="text-[10px] font-bold text-sky-200 px-1">
+              {selectedCardIds.length} Selected — Tap <span className="text-emerald-400 font-black">Group</span>
+            </span>
+          )}
+          <button
+            type="button"
+            onClick={() => setSelectedCardIds([])}
+            className="ml-0.5 px-1.5 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[10px] font-bold text-slate-300 cursor-pointer"
+            title="Clear selection"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* ================================================================
+          5. HERO SINGLE-ROW PLAYER HAND (Overlapping bottom edge of table!)
+             - Ample pt-6 -mt-6 so selected cards pop up with ZERO clipping!
+             - Crisp green life/set bars underneath each valid group!
+         ================================================================ */}
+      <div className="relative z-30 w-full px-2 sm:px-4 pt-8 -mt-8 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto">
           {playerGroups.map((group, groupIdx) => {
-            const evalType = handEval.groupEvals?.[groupIdx]?.type || 'invalid';
-            const isGroupPure = evalType === 'pure_seq';
-            const isGroupImpure = evalType === 'impure_seq';
-            const isGroupSet = evalType === 'set';
+            const badge = groupBadges[groupIdx] || { label: '', status: 'invalid' };
+            const hasSelectionFromOther =
+              selectedCardIds.length > 0 &&
+              selectedCardIds.some(id => !group.some(c => c.id === id));
 
             return (
               <div
                 key={groupIdx}
-                onClick={() => handleSlotClick(groupIdx)}
-                onDragOver={handleDragOverSlot}
-                onDragEnter={handleDragOverSlot}
-                onDrop={(e) => handleDropOnSlot(e, groupIdx)}
-                className={`p-1.5 sm:p-2 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between shadow-lg backdrop-blur-md overflow-visible relative ${
-                  groupIdx === 0 ? 'col-span-2' : 'col-span-1'
-                } ${
-                  isGroupPure
-                    ? 'bg-emerald-950/50 border-emerald-400/80 ring-1 ring-emerald-500/40 shadow-emerald-950/50'
-                    : isGroupImpure
-                    ? 'bg-blue-950/50 border-blue-400/80 ring-1 ring-blue-500/40 shadow-blue-950/50'
-                    : isGroupSet
-                    ? 'bg-purple-950/50 border-purple-400/80 ring-1 ring-purple-500/40 shadow-purple-950/50'
-                    : groupIdx === 0
-                    ? 'bg-slate-900/70 border-emerald-500/40 hover:border-emerald-400/70 shadow-emerald-950/30'
-                    : 'bg-black/50 border-amber-500/30 hover:border-amber-400/60'
-                } ${selectedCardIds.length > 0 ? 'hover:ring-2 hover:ring-amber-400/60' : ''}`}
+                onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                onDrop={(e) => handleDropOnGroup(e, groupIdx)}
+                className="flex flex-col items-center flex-shrink-0"
               >
-                {/* Slot Header Badge - Single Clean Line */}
-                <div className="pb-0.5 text-[9px] sm:text-[10px] font-bold border-b border-white/10 flex items-center justify-between">
-                  <div className="flex items-center gap-1">
-                    <span className="text-slate-200 font-bold">
-                      {groupIdx === 0
-                        ? 'ബാക്കി കാർഡുകൾ (Leftovers)'
-                        : groupIdx === 3
-                        ? 'Set 1 (Main Set)'
-                        : groupIdx === 4
-                        ? 'Set 2'
-                        : groupIdx === 1
-                        ? 'Set 3'
-                        : 'Set 4'} ({group.length})
-                    </span>
-                    {isGroupPure && (
-                      <span className="text-emerald-300 bg-emerald-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-emerald-500/40">
-                        Pure Seq
-                      </span>
-                    )}
-                    {isGroupImpure && (
-                      <span className="text-blue-300 bg-blue-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-blue-500/40">
-                        2nd Seq
-                      </span>
-                    )}
-                    {isGroupSet && (
-                      <span className="text-purple-300 bg-purple-900/80 px-1 py-0.2 rounded font-black text-[8px] border border-purple-500/40">
-                        Set
-                      </span>
-                    )}
-                  </div>
+                {/* Overlapping Cards Row inside this Group */}
+                <div className="flex items-end -space-x-[24px] sm:-space-x-[30px] landscape:-space-x-[24px] md:landscape:-space-x-[28px]">
+                  {group.map((card, cardIdx) => {
+                    const isSelected = selectedCardIds.includes(card.id);
+                    const cardIsJoker = isCardJoker(card, room?.wildJoker);
+                    const isNewCard = isDiscardPhase && card.id === drawnCardObj?.id;
 
-                  {/* Slot Placement Controls: First & End (Single Line!) */}
-                  {selectedCardIds.length > 0 && (
-                    <div className="flex items-center gap-1 text-[8px]">
-                      <button
-                        type="button"
+                    return (
+                      <div
+                        key={card.id}
+                        draggable={true}
+                        onDragStart={(e) => handleDragStart(e, card.id, groupIdx)}
+                        onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
+                        onDrop={(e) => handleDropOnCard(e, groupIdx, cardIdx)}
                         onClick={(e) => {
                           e.stopPropagation();
-                          handleMoveCard(selectedCardIds[0], groupIdx, 0);
+                          handleCardClick(card);
                         }}
-                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/50 font-bold active:scale-95 transition-all cursor-pointer"
-                        title="തുടക്കത്തിൽ വെയ്ക്കുക (Insert at beginning)"
+                        className={`relative flex-shrink-0 cursor-grab active:cursor-grabbing transition-transform duration-150 ${
+                          isSelected ? 'z-50' : 'z-10'
+                        }`}
                       >
-                        ⇤ First
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleMoveCard(selectedCardIds[0], groupIdx, -1);
-                        }}
-                        className="px-1.5 py-0.5 rounded bg-amber-500/20 hover:bg-amber-500/40 text-amber-300 border border-amber-400/50 font-bold active:scale-95 transition-all cursor-pointer"
-                        title="അവസാനത്തിൽ വെയ്ക്കുക (Insert at end)"
-                      >
-                        End ⇥
-                      </button>
-                    </div>
-                  )}
+                        <CardView
+                          card={card}
+                          isSelected={isSelected}
+                          isJoker={cardIsJoker && canSeeJoker}
+                          isNewlyDrawn={isNewCard}
+                          size="md"
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
 
-                {/* Overlapping Cards Container in this slot - Ample top clearance so pop-up NEVER clips! */}
-                <div className={`flex items-center ${groupIdx === 0 ? '-space-x-3 sm:-space-x-5' : '-space-x-4 sm:-space-x-6'} pt-6 sm:pt-7 pb-1.5 px-1 pr-4 sm:pr-6 overflow-x-auto min-h-[102px] sm:min-h-[132px] landscape:min-h-[94px] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}>
-                  {group.length === 0 ? (
-                    <div className="w-full text-center py-4 text-[11px] text-slate-400 italic">
-                      {groupIdx === 0 ? '✨ എല്ലാ കാർഡുകളും സെറ്റ് ആയി ക്രമീകരിച്ചു! (All cards in sets)' : 'Drag / Tap here to place'}
+                {/* UNDERNEATH GROUP LABEL BAR (Matches classic green life/set bar in screenshot!) */}
+                <div className="w-full mt-[-3px] z-20 flex justify-center min-h-[18px] sm:min-h-[20px]">
+                  {hasSelectionFromOther ? (
+                    <button
+                      type="button"
+                      onClick={() => handleMoveCard(selectedCardIds[0], groupIdx, -1)}
+                      className="w-full px-2 py-[2px] rounded-b-md rounded-t-[2px] bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 font-black text-[9px] sm:text-[10px] shadow-md border border-amber-200 cursor-pointer active:scale-95 whitespace-nowrap"
+                    >
+                      + Add Here
+                    </button>
+                  ) : badge.status === 'valid' ? (
+                    <div className="w-full text-center px-2 py-[2px] rounded-b-md rounded-t-[2px] bg-gradient-to-b from-[#34d399] via-[#16a34a] to-[#15803d] text-white font-black text-[9px] sm:text-[11px] tracking-tight shadow-[0_3px_8px_rgba(0,0,0,0.65)] border-t border-emerald-200/70 whitespace-nowrap">
+                      {badge.label}
+                    </div>
+                  ) : badge.status === 'partial' ? (
+                    <div className="w-full text-center px-2 py-[2px] rounded-b-md rounded-t-[2px] bg-gradient-to-b from-amber-500 to-amber-700 text-white font-black text-[9px] sm:text-[10px] tracking-tight shadow-md border-t border-amber-200/60 whitespace-nowrap">
+                      {badge.label}
+                    </div>
+                  ) : badge.label ? (
+                    <div className="w-full text-center px-2 py-[2px] rounded-b-md rounded-t-[2px] bg-gradient-to-b from-rose-950/95 to-black/95 text-rose-200 font-bold text-[9px] sm:text-[10px] shadow-md border border-rose-500/40 whitespace-nowrap">
+                      {badge.label}
                     </div>
                   ) : (
-                    group.map((card, cardIdx) => {
-                      const isSelected = selectedCardIds.includes(card.id);
-                      const cardIsJoker = isCardJoker(card, room?.wildJoker);
-
-                      return (
-                        <React.Fragment key={card.id}>
-                          {/* Middle insertion button between cards when cards are selected */}
-                          {selectedCardIds.length > 0 && cardIdx > 0 && !selectedCardIds.includes(card.id) && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMoveCard(selectedCardIds[0], groupIdx, cardIdx);
-                              }}
-                              onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                              onDrop={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleMoveCard(selectedCardIds[0], groupIdx, cardIdx);
-                              }}
-                              className="z-30 w-5 h-8 -mx-2.5 my-auto rounded-md bg-gradient-to-b from-amber-400 to-amber-500 text-slate-950 hover:from-amber-300 hover:to-amber-400 hover:scale-110 active:scale-95 transition-all flex items-center justify-center font-black text-xs shadow-lg border border-amber-200 cursor-pointer flex-shrink-0 animate-pulse"
-                              title="ഇടയിൽ വെയ്ക്കുക (Insert in middle between cards)"
-                            >
-                              +
-                            </button>
-                          )}
-                          <div
-                            className={`flex-shrink-0 cursor-grab active:cursor-grabbing relative transition-all duration-200 ease-out ${
-                              isSelected
-                                ? 'z-50'
-                                : isDiscardPhase && card.id === drawnCardObj?.id
-                                ? 'z-40'
-                                : 'z-10 hover:-translate-y-1'
-                            }`}
-                            draggable={true}
-                            onDragStart={(e) => handleDragStart(e, card.id, groupIdx)}
-                            onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; }}
-                            onDrop={(e) => handleDropOnCard(e, groupIdx, cardIdx)}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleCardClick(card, groupIdx);
-                            }}
-                          >
-                            <CardView
-                              card={card}
-                              isSelected={isSelected}
-                              isJoker={cardIsJoker && canSeeJoker}
-                              isNewlyDrawn={isDiscardPhase && card.id === drawnCardObj?.id}
-                              size="md"
-                            />
-                          </div>
-                        </React.Fragment>
-                      );
-                    })
+                    <div className="h-[18px] sm:h-[20px]" />
                   )}
                 </div>
               </div>
@@ -1147,80 +1070,173 @@ export default function GameTable({
         </div>
       </div>
 
-      {/* BOTTOM ACTION BAR (Elevated with comfortable padding) */}
-      <div className="px-3 sm:px-4 py-2 sm:py-3 landscape:py-1.5 landscape:h-11 bg-slate-950/95 border-t border-emerald-900/80 backdrop-blur-md flex items-center justify-between gap-2 z-20 shadow-2xl">
+      {/* ================================================================
+          6. BOTTOM CONTROL DOCK BAR (Exact classic Rummy console!)
+             [Drop] [Show]   |  Points + ❤️ + (YOU Timer Avatar)  |  [Group] [Discard]
+         ================================================================ */}
+      <div className="relative z-30 w-full px-2 sm:px-5 py-1.5 sm:py-2 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-8px_28px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-3">
+        {/* LEFT BUTTONS: Drop & Show */}
         <div className="flex items-center gap-1.5 sm:gap-2">
           <button
-            onClick={handleAutoGroup}
-            className="px-2.5 sm:px-3 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs landscape:text-[10px] font-semibold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
-            title="Auto Sort Hand"
+            type="button"
+            onClick={handleDrop}
+            disabled={!isDrawPhase}
+            className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-bold flex flex-col items-center justify-center leading-tight transition-all ${
+              isDrawPhase
+                ? 'bg-gradient-to-b from-[#3d1c2e] to-[#230e19] hover:from-[#4f223b] hover:to-[#2c1120] border-rose-400/50 text-white shadow-md active:scale-95 cursor-pointer'
+                : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
+            }`}
           >
-            <Layers className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-            <span>Auto Sort</span>
+            <span className="text-[11px] sm:text-xs font-extrabold">Drop</span>
+            <span className="text-[9px] sm:text-[10px] text-amber-300/90 font-bold">{dropPoints} pts</span>
           </button>
-          <div className="hidden sm:flex items-center gap-1 px-2 py-1 rounded-xl bg-slate-900 border border-slate-800 text-[11px] font-bold text-rose-300" title="Remaining Lives">
-            <span>❤️ {me?.lives !== undefined ? me.lives : 5} / {room?.settings?.maxLives || 5}</span>
-          </div>
+
+          <button
+            type="button"
+            onClick={() => handleDeclare()}
+            disabled={!canShowNow}
+            className={`min-w-[60px] sm:min-w-[82px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
+              handEval.isValidDeclare && isDiscardPhase
+                ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-white text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.75)] animate-pulse cursor-pointer active:scale-95'
+                : canShowNow
+                ? 'bg-gradient-to-b from-[#342138] to-[#1d1020] hover:from-[#462d4b] border-amber-400/40 text-amber-200 cursor-pointer active:scale-95'
+                : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
+            }`}
+          >
+            Show
+          </button>
         </div>
 
-        {/* Drop Button (active during draw phase) */}
-        {isDrawPhase && (
-          <button
-            onClick={handleDrop}
-            className="px-2.5 sm:px-3.5 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-rose-950/80 hover:bg-rose-900 border border-rose-700/60 text-rose-200 text-xs landscape:text-[10px] font-bold active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5"
-          >
-            <ArrowDownToLine className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Drop ({me?.turnsPlayedThisRound === 0 ? room?.settings?.firstDrop : room?.settings?.middleDrop}p)</span>
-          </button>
-        )}
+        {/* CENTER HUB: Points, Lives, Turn Hint & YOU Circular Timer Avatar */}
+        <div className="flex items-center gap-2 sm:gap-3 px-2.5 sm:px-4 py-1 rounded-2xl bg-black/45 border border-white/15 shadow-inner">
+          <div className="flex flex-col items-start leading-tight">
+            <div className="flex items-center gap-1.5">
+              <span className="text-[11px] sm:text-xs font-bold text-slate-300">Points</span>
+              <span
+                className={`text-sm sm:text-base font-black font-mono ${
+                  handEval.points === 0
+                    ? 'text-emerald-400'
+                    : handEval.points <= 20
+                    ? 'text-amber-300'
+                    : 'text-rose-300'
+                }`}
+              >
+                {handEval.points}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5 text-[10px] font-bold">
+              <span className="text-rose-300" title="Remaining Lives">
+                ❤️ {me?.lives !== undefined ? me.lives : 5}
+              </span>
+              <span className="text-white/25">•</span>
+              <span className={`${isMyTurn ? 'text-amber-300' : 'text-slate-400'} whitespace-nowrap`}>
+                {isDrawPhase
+                  ? 'Draw card'
+                  : isDiscardPhase
+                  ? 'Discard 1'
+                  : 'Waiting'}
+              </span>
+            </div>
+          </div>
 
-        {/* Make Set Button (when 3+ cards selected) */}
-        {selectedCardIds.length >= 3 && (
-          <button
-            onClick={handleMakeSet}
-            className="px-2.5 sm:px-3.5 py-1 sm:py-2.5 landscape:py-1 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs landscape:text-[10px] shadow-lg active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 ring-2 ring-emerald-300 animate-pulse cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-            <span>Group ({selectedCardIds.length})</span>
-          </button>
-        )}
+          {/* YOU Circular Avatar with Live Countdown Ring */}
+          <AvatarTimerRing
+            name="YOU"
+            isMe={true}
+            isActive={isMyTurn && room?.state === 'playing'}
+            timeLeft={timeLeft}
+            totalTime={turnTimeoutSec}
+            size={44}
+          />
+        </div>
 
-        {/* Declare / Show Button */}
-        <button
-          onClick={() => {
-            if (cardIdToDiscard) {
-              handleDeclare(cardIdToDiscard);
-            } else if (drawnCardObj) {
-              handleDeclare(drawnCardObj.id);
-            } else {
-              handleDeclare();
-            }
-          }}
-          className={`py-1 sm:py-2.5 landscape:py-1 px-3 sm:px-4 rounded-xl font-black text-xs landscape:text-[10px] active:scale-95 transition-all flex items-center gap-1 sm:gap-1.5 shadow-lg ${
-            handEval.isValidDeclare
-              ? 'bg-gradient-to-r from-amber-400 via-yellow-300 to-amber-500 hover:from-amber-300 hover:to-yellow-200 text-slate-950 ring-2 ring-white animate-bounce cursor-pointer'
-              : isDiscardPhase && selectedCardIds.length === 1
-              ? 'bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 ring-2 ring-emerald-300 animate-pulse cursor-pointer'
-              : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed opacity-80'
-          }`}
-          title={handEval.isValidDeclare ? 'റൗണ്ട് വിജയിക്കാൻ ഷോ ചെയ്യുക!' : 'ഡിക്ലയർ ചെയ്യുക'}
-        >
-          <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" />
-          <span>{handEval.isValidDeclare ? '🏆 Show (ഷോ ചെയ്യുക)' : 'Declare (ഷോ)'}</span>
-        </button>
+        {/* RIGHT BUTTONS: Group & Discard */}
+        <div className="flex items-center gap-1.5 sm:gap-2">
+          <button
+            type="button"
+            onClick={handleGroupSelected}
+            disabled={selectedCardIds.length === 0}
+            className={`min-w-[62px] sm:min-w-[84px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1 transition-all ${
+              selectedCardIds.length > 0
+                ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-200 text-white shadow-[0_0_14px_rgba(16,185,129,0.55)] cursor-pointer active:scale-95'
+                : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
+            }`}
+          >
+            <Layers className="w-3.5 h-3.5 hidden sm:inline" />
+            <span>{selectedCardIds.length > 0 ? `Group (${selectedCardIds.length})` : 'Group'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleDiscard}
+            disabled={!canDiscardNow}
+            className={`min-w-[64px] sm:min-w-[86px] h-10 sm:h-11 px-2 sm:px-3 rounded-lg border font-extrabold text-xs sm:text-sm flex items-center justify-center transition-all ${
+              canDiscardNow
+                ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 hover:from-amber-300 border-amber-100 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.65)] cursor-pointer active:scale-95'
+                : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
+            }`}
+          >
+            Discard
+          </button>
+        </div>
       </div>
 
-      {/* TOAST / MODAL: Blind Joker Unlock Celebratory Banner */}
+      {/* ================================================================
+          7. TOASTS & MODALS (Preserved cleanly!)
+         ================================================================ */}
+      {validationToast && (
+        <div
+          className={`fixed top-12 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-2xl text-xs font-bold shadow-2xl flex items-center gap-2 border-2 backdrop-blur-md ${
+            validationToast.type === 'error'
+              ? 'bg-rose-950/95 border-rose-400 text-rose-100'
+              : 'bg-emerald-950/95 border-emerald-400 text-emerald-100'
+          }`}
+        >
+          <span>{validationToast.message}</span>
+          <button
+            type="button"
+            onClick={() => setValidationToast(null)}
+            className="ml-1 text-white/80 hover:text-white font-black cursor-pointer"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
       {jokerAlert && (
-        <div className="fixed top-14 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 px-5 py-2.5 rounded-2xl shadow-2xl font-black text-xs sm:text-sm flex items-center gap-2 border-2 border-white animate-bounce">
+        <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 px-5 py-2 rounded-2xl shadow-2xl font-black text-xs sm:text-sm flex items-center gap-2 border-2 border-white animate-bounce">
           <Sparkles className="w-5 h-5 text-slate-950" />
           <span>🎉 രഹസ്യ ജോക്കർ വെളിപ്പെട്ടു! Joker Revealed!</span>
         </div>
       )}
 
-      {/* LEAVE MATCH MODAL (User requirement: Auto-play by bot vs complete elimination) */}
+      {/* ELIMINATED BANNER */}
+      {me?.status === 'eliminated' && room?.state === 'playing' && (
+        <div className="absolute inset-x-0 bottom-20 z-40 px-4 flex justify-center pointer-events-none">
+          <div className="bg-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md">
+            <div>
+              <div className="font-black text-sm flex items-center gap-1.5 text-rose-300">
+                <AlertTriangle className="w-4 h-4 text-rose-400" />
+                <span>നിങ്ങൾ എലിമിനേറ്റ് ആയി! (Eliminated - Out)</span>
+              </div>
+              <p className="text-[11px] text-rose-200/80 mt-0.5">
+                സ്കോർ മാക്സിമം ({room?.settings?.maxPoints || 80} pts) എത്തിയതിനാൽ അടുത്ത റൗണ്ടുകളിൽ പങ്കെടുക്കാൻ സാധിക്കില്ല.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onLeaveRoom}
+              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg flex-shrink-0 cursor-pointer"
+            >
+              Exit
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* LEAVE MATCH MODAL */}
       {showLeaveModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
             <div className="text-center">
               <div className="w-10 h-10 mx-auto rounded-xl bg-rose-500/20 text-rose-400 border border-rose-500/40 flex items-center justify-center mb-1.5">
@@ -1234,6 +1250,7 @@ export default function GameTable({
 
             <div className="flex flex-col gap-2 my-1">
               <button
+                type="button"
                 onClick={() => {
                   setShowLeaveModal(false);
                   if (onPlayerLeaveOption) {
@@ -1244,15 +1261,14 @@ export default function GameTable({
                 }}
                 className="p-3 rounded-xl bg-indigo-950/70 hover:bg-indigo-900 border border-indigo-500/50 text-left transition-all active:scale-95 cursor-pointer"
               >
-                <div className="text-xs font-bold text-indigo-200 flex items-center gap-1.5">
-                  <span>🤖 Auto Play (Bot കളിക്കട്ടെ)</span>
-                </div>
+                <div className="text-xs font-bold text-indigo-200">🤖 Auto Play (Bot കളിക്കട്ടെ)</div>
                 <div className="text-[10px] text-indigo-300/80 mt-0.5">
                   നിങ്ങളുടെ കാർഡുകൾ ഒരു AI Bot ഏറ്റെടുത്ത് കളി തുടരും.
                 </div>
               </button>
 
               <button
+                type="button"
                 onClick={() => {
                   setShowLeaveModal(false);
                   if (onPlayerLeaveOption) {
@@ -1263,9 +1279,7 @@ export default function GameTable({
                 }}
                 className="p-3 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-500/50 text-left transition-all active:scale-95 cursor-pointer"
               >
-                <div className="text-xs font-bold text-rose-200 flex items-center gap-1.5">
-                  <span>🚪 പൂർണ്ണമായി ഒഴിവാകുക (Leave Completely)</span>
-                </div>
+                <div className="text-xs font-bold text-rose-200">🚪 പൂർണ്ണമായി ഒഴിവാകുക (Leave Completely)</div>
                 <div className="text-[10px] text-rose-300/80 mt-0.5">
                   കളിയിൽ നിന്ന് പുറത്തുപോകും. ബാക്കി കളിക്കാർ കളി തുടരും.
                 </div>
@@ -1273,6 +1287,7 @@ export default function GameTable({
             </div>
 
             <button
+              type="button"
               onClick={() => setShowLeaveModal(false)}
               className="py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
             >
@@ -1282,32 +1297,9 @@ export default function GameTable({
         </div>
       )}
 
-      {/* ELIMINATED BANNER IF PLAYER REACHED MAX SCORE */}
-      {me?.status === 'eliminated' && room?.state === 'playing' && (
-        <div className="absolute inset-x-0 bottom-24 z-40 px-4 flex justify-center pointer-events-none">
-          <div className="bg-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md animate-bounce">
-            <div>
-              <div className="font-black text-sm flex items-center gap-1.5 text-rose-300">
-                <AlertTriangle className="w-4 h-4 text-rose-400" />
-                <span>നിങ്ങൾ എലിമിനേറ്റ് ആയി! (Eliminated - Out)</span>
-              </div>
-              <p className="text-[11px] text-rose-200/80 mt-0.5">
-                സ്കോർ മാക്സിമം ({room?.settings?.maxPoints || 80} pts) എത്തിയതിനാൽ അടുത്ത റൗണ്ടുകളിൽ പങ്കെടുക്കാൻ സാധിക്കില്ല.
-              </p>
-            </div>
-            <button
-              onClick={onLeaveRoom}
-              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg active:scale-95 transition-all flex-shrink-0 cursor-pointer"
-            >
-              Exit
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* MID-GAME ADD PLAYER MODAL (User requirement: Add new player mid-game with custom or max score) */}
+      {/* MID-GAME ADD PLAYER MODAL */}
       {showAddPlayerModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-2xl p-4 shadow-2xl flex flex-col gap-3">
             <div className="text-center">
               <div className="w-10 h-10 mx-auto rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 flex items-center justify-center mb-1.5">
@@ -1390,12 +1382,14 @@ export default function GameTable({
 
             <div className="flex gap-2 pt-2 border-t border-slate-800">
               <button
+                type="button"
                 onClick={() => setShowAddPlayerModal(false)}
                 className="flex-1 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold cursor-pointer"
               >
                 റദ്ദാക്കുക
               </button>
               <button
+                type="button"
                 onClick={() => {
                   const maxScore = Math.max(...(room?.players?.map(p => p.score) || [0]), 0);
                   const initialScore = newPlayerScoreMode === 'max' ? maxScore : newPlayerCustomScore;
@@ -1418,12 +1412,12 @@ export default function GameTable({
         </div>
       )}
 
-      {/* ROUND END / MATCH END MODAL - APPETTAN KEE ANNOUNCEMENT */}
+      {/* ROUND END / MATCH END VICTORY MODAL */}
       {(room?.state === 'declared' || room?.state === 'round_ended' || room?.state === 'match_ended') && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md animate-fadeIn">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 bg-black/85 backdrop-blur-md">
           <div className="w-full max-w-md bg-gradient-to-b from-slate-900 via-amber-950/40 to-slate-900 border-2 border-amber-400/90 rounded-3xl p-5 shadow-2xl flex flex-col max-h-[90vh]">
             <div className="text-center py-2">
-              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2 animate-pulse">
+              <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
                 <Sparkles className="w-4 h-4 text-amber-400" />
                 റൗണ്ട് വിജയം (Round Victory)
               </div>
@@ -1438,7 +1432,6 @@ export default function GameTable({
               </p>
             </div>
 
-            {/* Players Hand and Points Summary */}
             <div className="flex-1 overflow-y-auto space-y-2 my-3">
               {room.players.map(p => {
                 const isWinner = p.id === room.declaredBy;
@@ -1471,11 +1464,11 @@ export default function GameTable({
               })}
             </div>
 
-            {/* Modal Controls */}
             <div className="pt-3 border-t border-slate-800 flex gap-2">
               <button
+                type="button"
                 onClick={onOpenScoreboard}
-                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold"
+                className="flex-1 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
               >
                 Scoreboard
               </button>
@@ -1483,15 +1476,17 @@ export default function GameTable({
               {room.state !== 'match_ended' && me?.isHost && (
                 me?.status === 'eliminated' ? (
                   <button
+                    type="button"
                     onClick={onLeaveRoom}
-                    className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold"
+                    className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                   >
                     പുറത്തുപോകുക (Exit)
                   </button>
                 ) : (
                   <button
+                    type="button"
                     onClick={onNextRound}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg"
+                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg cursor-pointer"
                   >
                     Next Round (അടുത്ത റൗണ്ട്)
                   </button>
@@ -1500,8 +1495,9 @@ export default function GameTable({
 
               {room.state === 'match_ended' && (
                 <button
+                  type="button"
                   onClick={onLeaveRoom}
-                  className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold"
+                  className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                 >
                   Close Room
                 </button>

@@ -26,11 +26,33 @@
   overflow-y: hidden !important;
 }
 
-/* Casino Felt Surface Styling - Ultra Luxury VIP Green with Wood / Gold Trim Accent */
+/* Casino Room Ambient Dark Burgundy Backdrop (Matches Classic Indian Rummy) */
+.casino-room-bg {
+  background: radial-gradient(ellipse at 50% 42%, #4c0b16 0%, #26050b 52%, #110205 100%);
+}
+
+/* Luxury Crimson Oval Table Outer Metallic Bevel Rim */
+.crimson-oval-rim {
+  background: linear-gradient(180deg, #94a3b8 0%, #e2e8f0 18%, #64748b 48%, #334155 78%, #94a3b8 100%);
+  box-shadow:
+    0 22px 50px rgba(0, 0, 0, 0.85),
+    0 0 0 2px rgba(255, 255, 255, 0.12),
+    inset 0 2px 4px rgba(255, 255, 255, 0.65);
+}
+
+/* Inner Royal Crimson Velvet Felt Surface */
+.crimson-felt-surface {
+  background:
+    radial-gradient(ellipse at 50% 44%, #d61f33 0%, #b51224 45%, #840b19 82%, #590610 100%);
+  box-shadow:
+    inset 0 10px 28px rgba(0, 0, 0, 0.55),
+    inset 0 -8px 22px rgba(0, 0, 0, 0.45),
+    0 0 0 3px #d97706;
+}
+
+/* Legacy felt-table alias kept for compatibility */
 .felt-table {
-  background: 
-    radial-gradient(ellipse at 50% 35%, #065f46 0%, #044e39 40%, #023828 75%, #011d14 100%);
-  box-shadow: inset 0 0 100px rgba(0, 0, 0, 0.85), inset 0 0 20px rgba(234, 179, 8, 0.12);
+  background: radial-gradient(ellipse at 50% 42%, #4c0b16 0%, #26050b 52%, #110205 100%);
 }
 
 /* Joker Glow Pulse Effect requested by user */
@@ -50,11 +72,11 @@
   position: relative;
 }
 
-/* Card elevation when selected - Pop up boldly above set box without clipping */
+/* Card elevation when selected - Pops cleanly upward into the open table space */
 .card-selected {
-  transform: translateY(-16px) scale(1.04) !important;
+  transform: translateY(-18px) scale(1.03) !important;
   z-index: 60 !important;
-  box-shadow: 0 14px 28px -4px rgba(0, 0, 0, 0.85), 0 0 0 3px #38bdf8 !important;
+  box-shadow: 0 16px 28px -4px rgba(0, 0, 0, 0.8), 0 0 0 2.5px #38bdf8 !important;
 }
 
 /* Shimmer effect for joker badge */
