@@ -1674,13 +1674,16 @@ export default function GameTable({
 
       {me?.status === 'eliminated' && room?.state === 'playing' && (
         <div className="absolute inset-x-0 bottom-20 z-40 px-4 flex justify-center pointer-events-none">
-          <div className="bg-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md">
+          <div className="bg-gradient-to-r from-rose-950/95 via-red-950/95 to-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md">
             <div>
-              <div className="font-black text-sm flex items-center gap-1.5 text-rose-300">
-                <AlertTriangle className="w-4 h-4 text-rose-400" />
-                <span>നിങ്ങൾ എലിമിനേറ്റ് ആയി! (Eliminated - Out)</span>
+              <div className="text-base sm:text-lg font-black text-amber-300 tracking-tight drop-shadow">
+                😂 "നിന്നെ കൊണ്ടൊന്നും ആവൂല" 💀
               </div>
-              <p className="text-[11px] text-rose-200/80 mt-0.5">
+              <div className="font-bold text-xs flex items-center gap-1.5 text-rose-300 mt-0.5">
+                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                <span>നിങ്ങൾ OUT ആയി! (Eliminated)</span>
+              </div>
+              <p className="text-[10px] text-rose-200/80 mt-0.5">
                 സ്കോർ മാക്സിമം ({room?.settings?.maxPoints || 80} pts) എത്തിയതിനാൽ അടുത്ത റൗണ്ടുകളിൽ പങ്കെടുക്കാൻ സാധിക്കില്ല.
               </p>
             </div>
@@ -1884,6 +1887,13 @@ export default function GameTable({
                 <div className="text-lg sm:text-2xl font-black text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400 tracking-tight leading-tight">
                   🔥 അപ്പേട്ടൻ കീ! — 🏆 {room.players.find(p => p.id === room.declaredBy)?.name || 'Winner'} ജയിച്ചു!
                 </div>
+                {(me?.status === 'eliminated' || (room.declaredBy !== playerId && room.winner?.id !== playerId)) && (
+                  <div className="mt-1.5 inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-gradient-to-r from-rose-950 via-red-900/90 to-rose-950 border border-rose-400/80 shadow-lg">
+                    <span className="text-sm sm:text-base font-black text-amber-300 tracking-tight drop-shadow">
+                      😂 "നിന്നെ കൊണ്ടൊന്നും ആവൂല" {me?.status === 'eliminated' ? '💀 (OUT)' : ''}
+                    </span>
+                  </div>
+                )}
               </div>
 
               {/* Show Round Wild Joker so everyone can verify every player's sets */}
