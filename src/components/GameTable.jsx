@@ -209,6 +209,7 @@ export default function GameTable({
   const [jokerAlert, setJokerAlert] = useState(false);
   const [newlyDrawnCardId, setNewlyDrawnCardId] = useState(null);
   const [validationToast, setValidationToast] = useState(null);
+  const [autoSetPressed, setAutoSetPressed] = useState(false);
 
   // Safe In-App Confirmation Modals (Prevent accidental Wrong Show drops & mobile JS freezes!)
   const [showConfirmModal, setShowConfirmModal] = useState(null); // { cardId, card, isValid, points }
@@ -604,13 +605,18 @@ export default function GameTable({
 
   // Auto Set (Smart optimal arrangement: extracts 1st Life, 2nd Life, Sets minimizing points!)
   const handleAutoGroup = () => {
-    if (!me?.hand) return;
-    const sortedGroups = autoGroupCards(me.hand, room?.wildJoker);
+    const allCards = playerGroups.flat().length > 0 ? playerGroups.flat() : (me?.hand || []);
+    if (allCards.length === 0) return;
+
+    setAutoSetPressed(true);
+    setTimeout(() => setAutoSetPressed(false), 320);
+
+    const sortedGroups = autoGroupCards(allCards, room?.wildJoker);
     const evalAfter = calculateHandScore(sortedGroups, room?.wildJoker);
     const validMeldCount = evalAfter.groupEvals.filter(g => g.type !== 'invalid' && g.type !== 'empty').length;
 
     playDrawSound();
-    vibrateMobile(24);
+    vibrateMobile(30);
     onUpdateGroups(sortedGroups);
     setSelectedCardIds([]);
 
@@ -1300,18 +1306,25 @@ export default function GameTable({
             )}
           </div>
         </div>
-
-        {/* FLOATING AUTO SET BUTTON (Bottom-right open free space, 100% clear of all players!) */}
-        <button
-          type="button"
-          onClick={handleAutoGroup}
-          className="absolute right-2 sm:right-3 bottom-0.5 sm:bottom-1 z-30 flex items-center gap-1 px-2.5 h-8 rounded-xl bg-gradient-to-b from-emerald-600/95 to-emerald-800/95 hover:from-emerald-500 hover:to-emerald-700 border border-emerald-300/75 shadow-xl active:scale-95 transition-all cursor-pointer"
-          title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
-        >
-          <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-          <span className="text-[9.5px] font-black tracking-tight text-white uppercase">Auto Set</span>
-        </button>
       </div>
+
+      {/* FLOATING AUTO SET BUTTON (Placed at root z-[45] strictly ABOVE handContainer's transparent top padding so clicks ALWAYS register!) */}
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          handleAutoGroup();
+        }}
+        className={`absolute right-2 sm:right-3 bottom-[154px] sm:bottom-[178px] landscape:bottom-[150px] md:landscape:bottom-[168px] z-[45] flex items-center gap-1.5 px-3 h-9 rounded-xl bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-800 hover:from-emerald-400 hover:to-emerald-700 border-2 border-emerald-200/90 shadow-[0_6px_18px_rgba(16,185,129,0.5)] active:scale-90 transition-all duration-150 cursor-pointer touch-manipulation ${
+          autoSetPressed ? 'scale-90 ring-4 ring-amber-300/80 brightness-125' : ''
+        }`}
+        title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
+      >
+        <Sparkles className={`w-4 h-4 text-amber-300 transition-transform duration-300 ${autoSetPressed ? 'rotate-180 scale-125' : ''}`} />
+        <span className="text-[10px] sm:text-[11px] font-black tracking-tight text-white uppercase drop-shadow">
+          Auto Set
+        </span>
+      </button>
 
       {/* ================================================================
           5. HERO SINGLE-ROW PLAYER HAND (Touch + Mouse 60fps Drag & Drop!)
