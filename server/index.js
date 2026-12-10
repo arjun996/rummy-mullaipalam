@@ -1,5 +1,7 @@
 import express from 'express';
 import http from 'http';
+import fs from 'fs';
+import crypto from 'crypto';
 import { Server } from 'socket.io';
 import cors from 'cors';
 import path from 'path';
@@ -19,14 +21,40 @@ import {
   updatePlayerGroups,
   playerApproveShow,
   playerLeaveOption,
+  playerExitRoom,
   addMidGamePlayer,
   handlePlayerTurnTimeout
 } from './roomManager.js';
+import {
+  createKazhuthaRoom,
+  getKazhuthaRoom,
+  deleteKazhuthaRoom,
+  joinKazhuthaRoom,
+  startKazhuthaRound,
+  playKazhuthaCard,
+  resolveKazhuthaTrick,
+  exitKazhuthaRoom,
+  addBotToKazhuthaRoom
+} from './kazhuthaRoomManager.js';
+import { chooseKazhuthaBotCard, getPlayableKazhuthaCards } from './kazhuthaEngine.js';
 import { getLocalIpAddress, generateQrDataUrl } from './networkHelper.js';
-import { autoGroupCards, calculateHandScore, chooseBotDrawSource, chooseBotActionAfterDraw, pickRandomBotNames } from './rummyEngine.js';
+import { autoGroupCards, chooseBotDrawSource, chooseBotActionAfterDraw, pickRandomBotNames } from './rummyEngine.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
+
+// Compute unique build version hash from dist/index.html so clients auto-refresh on every new deployment!
+function computeBuildVersion() {
+  try {
+    const indexPath = path.join(__dirname, '../dist/index.html');
+    if (fs.existsSync(indexPath)) {
+      const content = fs.readFileSync(indexPath, 'utf8');
+      return crypto.createHash('md5').update(content).digest('hex').slice(0, 12);
+    }
+  } catch {}
+  return String(Date.now());
+}
+const APP_BUILD_VERSION = computeBuildVersion();
 
 const app = express();
 const server = http.createServer(app);
@@ -35,7 +63,6 @@ const io = new Server(server, {
     origin: '*',
     methods: ['GET', 'POST']
   },
-  // Generous mobile-friendly timeouts so brief app switches / network blips don't drop players
   pingTimeout: 60000,
   pingInterval: 25000,
   connectionStateRecovery: {
@@ -49,8 +76,24 @@ const PORT = process.env.PORT || 3000;
 app.use(cors());
 app.use(express.json());
 
+// Never cache index.html or sw.js so updates propagate immediately
+app.use((req, res, next) => {
+  if (req.path === '/' || req.path === '/index.html' || req.path === '/sw.js') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+  }
+  next();
+});
+
 // Serve static frontend files if built
 app.use(express.static(path.join(__dirname, '../dist')));
+
+// API: Build Version endpoint for zero-click automatic update detection
+app.get('/api/version', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
+  res.json({ version: APP_BUILD_VERSION });
+});
 
 // API: Get Network Info and QR Code for Local Wi-Fi / Hotspot join
 app.get('/api/network-info', async (req, res) => {
@@ -67,13 +110,17 @@ app.get('/api/network-info', async (req, res) => {
   });
 });
 
-// Helper to sanitize room data for a specific player (hiding other players' hands and blind joker)
+// =========================================================================
+// RUMMY SANITIZATION & BROADCAST
+// =========================================================================
 function getSanitizedRoomForPlayer(room, playerId) {
   if (!room) return null;
 
   const thisPlayer = room.players.find(p => p.id === playerId);
   const isRoundOver = room.state === 'round_ended' || room.state === 'match_ended' || room.state === 'declared';
-  const canSeeJoker = isRoundOver || room.settings.jokerMode === 'open' || (thisPlayer && thisPlayer.hasUnlockedJoker);
+  // Eliminated (OUT) players become live Spectators who can watch ALL active players' cards!
+  const isSpectator = Boolean(thisPlayer && thisPlayer.status === 'eliminated');
+  const canSeeJoker = isRoundOver || isSpectator || room.settings.jokerMode === 'open' || (thisPlayer && thisPlayer.hasUnlockedJoker);
   const now = Date.now();
   const timeoutSec = Number(room.settings?.turnTimeout ?? 30);
   const elapsedMs = Math.max(0, now - (room.turnStartTime || now));
@@ -81,6 +128,7 @@ function getSanitizedRoomForPlayer(room, playerId) {
 
   return {
     code: room.code,
+    gameType: 'rummy',
     hostId: room.hostId,
     settings: room.settings,
     state: room.state,
@@ -98,9 +146,11 @@ function getSanitizedRoomForPlayer(room, playerId) {
     roundHistory: room.roundHistory,
     declaredBy: room.declaredBy,
     declareResult: room.declareResult,
+    approvedPlayerIds: room.approvedPlayerIds || [],
     winner: room.winner,
     players: room.players.map(p => {
       const isMe = p.id === playerId;
+      const canSeeCards = isMe || isRoundOver || isSpectator;
       return {
         id: p.id,
         name: p.name,
@@ -111,30 +161,92 @@ function getSanitizedRoomForPlayer(room, playerId) {
         status: p.status,
         cardCount: p.hand.length,
         hasUnlockedJoker: p.hasUnlockedJoker,
+        turnsPlayedThisRound: p.turnsPlayedThisRound || 0,
         isBot: p.isBot,
+        hasExited: Boolean(p.hasExited),
         connected: p.isBot ? true : Boolean(p.socketId),
         lives: p.lives !== undefined ? p.lives : Number(room.settings?.maxLives ?? 5),
         lastDrawnCardId: p.lastDrawnCardId || null,
-        // Hand and groups are only revealed to self, or to all once round ends
-        hand: (isMe || isRoundOver) ? p.hand : [],
-        groups: (isMe || isRoundOver) ? p.groups : []
+        hand: canSeeCards ? p.hand : [],
+        groups: canSeeCards ? p.groups : []
       };
     })
   };
 }
 
-// Broadcast room state to all players in the room, personalized per player
 function broadcastRoom(room) {
   if (!room) return;
   for (const player of room.players) {
-    if (player.socketId) {
+    if (player.socketId && !player.hasExited) {
       const sanitized = getSanitizedRoomForPlayer(room, player.id);
       io.to(player.socketId).emit('room_update', sanitized);
     }
   }
 }
 
-// Active room turn timers, bot timers, and lobby disconnect grace timers
+// =========================================================================
+// KAZHUTHA KALI SANITIZATION & BROADCAST
+// =========================================================================
+function getSanitizedKazhuthaRoom(room, playerId) {
+  if (!room) return null;
+  const now = Date.now();
+  const timeoutSec = Number(room.settings?.turnTimeout ?? 25);
+  const elapsedMs = Math.max(0, now - (room.turnStartTime || now));
+  const turnRemainingMs = Math.max(0, timeoutSec * 1000 - elapsedMs);
+  const isRoundOver = room.state === 'round_ended';
+
+  return {
+    code: room.code,
+    gameType: 'kazhutha',
+    hostId: room.hostId,
+    settings: room.settings,
+    state: room.state,
+    roundNumber: room.roundNumber,
+    currentTurnPlayerId: room.currentTurnPlayerId,
+    turnStartTime: room.turnStartTime || now,
+    turnRemainingMs,
+    turnTimeoutSeconds: timeoutSec,
+    trick: room.trick,
+    leadSuit: room.leadSuit,
+    isFirstTrickOfRound: room.isFirstTrickOfRound,
+    discardedCount: room.discardedCount,
+    lastEventBanner: room.lastEventBanner,
+    pendingTrickResolution: Boolean(room.pendingTrickResolution),
+    kazhuthaPlayerId: room.kazhuthaPlayerId,
+    kazhuthaPlayerName: room.kazhuthaPlayerName,
+    roundHistory: room.roundHistory,
+    players: room.players.map(p => {
+      const isMe = p.id === playerId;
+      return {
+        id: p.id,
+        name: p.name,
+        isHost: p.isHost,
+        isReady: p.isReady,
+        status: p.status,
+        escapeRank: p.escapeRank,
+        kazhuthaCount: p.kazhuthaCount || 0,
+        cardCount: p.hand.length,
+        isBot: p.isBot,
+        hasExited: Boolean(p.hasExited),
+        connected: p.isBot ? true : Boolean(p.socketId),
+        hand: (isMe || isRoundOver) ? p.hand : []
+      };
+    })
+  };
+}
+
+function broadcastKazhuthaRoom(room) {
+  if (!room) return;
+  for (const player of room.players) {
+    if (player.socketId && !player.hasExited) {
+      io.to(player.socketId).emit('room_update', getSanitizedKazhuthaRoom(room, player.id));
+    }
+  }
+}
+
+// =========================================================================
+// TIMERS & BOT AUTOMATION (RUMMY + KAZHUTHA)
+// =========================================================================
 const roomTimers = new Map();
 const botTimers = new Map();
 const lobbyDisconnectTimers = new Map();
@@ -162,7 +274,6 @@ function clearTurnTimer(roomCode) {
   clearBotTimer(roomCode);
 }
 
-// Always keep player's socket bound to their room so updates are never lost after mobile reconnects
 function bindPlayerSocket(room, playerId, socket) {
   if (!room || !playerId || !socket) return null;
   const player = room.players.find(p => p.id === playerId);
@@ -170,6 +281,7 @@ function bindPlayerSocket(room, playerId, socket) {
 
   clearLobbyDisconnectTimer(room.code, playerId);
   player.socketId = socket.id;
+  player.hasExited = false;
   socket.join(room.code);
   return player;
 }
@@ -191,7 +303,6 @@ function startTurnTimer(room) {
   }
 
   const timeoutSec = Math.max(10, Number(room.settings?.turnTimeout ?? 30));
-  // Add a 2-second grace buffer on the server so last-second network latency never causes false timeouts
   const timeoutMs = (timeoutSec + 2) * 1000;
   const expectedTurnStart = room.turnStartTime;
   const expectedPhase = room.turnPhase;
@@ -206,7 +317,6 @@ function startTurnTimer(room) {
       return;
     }
 
-    console.log(`[Turn Timeout] Room ${room.code} - Player ${activePlayer.name} timed out!`);
     const result = handlePlayerTurnTimeout(room.code);
     if (!result) return;
 
@@ -233,7 +343,6 @@ function startTurnTimer(room) {
   roomTimers.set(room.code, timer);
 }
 
-// Bot turn logic (properly guarded against duplicate timers)
 function triggerBotTurnIfNeeded(room) {
   if (!room || room.state !== 'playing') return;
 
@@ -247,7 +356,6 @@ function triggerBotTurnIfNeeded(room) {
 
     const difficulty = room.settings?.botDifficulty || 'medium';
 
-    // 1. Smart Draw phase (Easy / Medium / Pro)
     if (room.turnPhase === 'draw') {
       const topDiscard = room.discardPile[room.discardPile.length - 1];
       const drawSource = chooseBotDrawSource(activePlayer.hand, topDiscard, room.wildJoker, difficulty);
@@ -259,7 +367,6 @@ function triggerBotTurnIfNeeded(room) {
       broadcastRoom(room);
     }
 
-    // 2. Smart Discard or Declare phase (Properly tests 14 -> 13 winning hands so bots ACTUALLY win!)
     const t2 = setTimeout(() => {
       if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id) return;
 
@@ -281,101 +388,235 @@ function triggerBotTurnIfNeeded(room) {
         broadcastRoom(room);
         startTurnTimer(room);
       }
-    }, 1100);
+    }, 1050);
 
     botTimers.set(room.code, t2);
-  }, 850);
+  }, 800);
 
   botTimers.set(room.code, t1);
 }
 
-// Socket Connection Handler
+// Kazhutha Turn Timer & Bot Turn Engine
+function scheduleKazhuthaNextStep(room) {
+  if (!room || room.state !== 'playing') {
+    if (room?.code) clearTurnTimer(room.code);
+    return;
+  }
+
+  clearTurnTimer(room.code);
+
+  // If a trick just completed or was Vettu'd, pause briefly so players clearly see the cards, then resolve!
+  if (room.pendingTrickResolution) {
+    const delayMs = room.pendingTrickResolution.type === 'vettu' ? 1300 : 1000;
+    const t = setTimeout(() => {
+      const resolved = resolveKazhuthaTrick(room.code);
+      if (resolved?.room) {
+        broadcastKazhuthaRoom(resolved.room);
+        if (resolved.room.state === 'playing') {
+          scheduleKazhuthaNextStep(resolved.room);
+        } else {
+          clearTurnTimer(room.code);
+        }
+      }
+    }, delayMs);
+    botTimers.set(room.code, t);
+    return;
+  }
+
+  const activePlayer = room.players.find(p => p.id === room.currentTurnPlayerId);
+  if (!activePlayer || activePlayer.status !== 'active') return;
+
+  if (activePlayer.isBot) {
+    const t = setTimeout(() => {
+      if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id || room.pendingTrickResolution) return;
+      const playedIds = new Set(room.trick.map(x => x.playerId));
+      const remainingAfterMe = Math.max(0, room.trickStarterIds.filter(id => !playedIds.has(id) && id !== activePlayer.id).length);
+      const card = chooseKazhuthaBotCard(
+        activePlayer.hand,
+        room.trick,
+        room.leadSuit,
+        room.isFirstTrickOfRound,
+        remainingAfterMe,
+        room.settings?.botDifficulty || 'medium'
+      );
+      if (!card) return;
+      playKazhuthaCard({ roomCode: room.code, playerId: activePlayer.id, cardId: card.id });
+      broadcastKazhuthaRoom(room);
+      scheduleKazhuthaNextStep(room);
+    }, 850);
+    botTimers.set(room.code, t);
+    return;
+  }
+
+  // Human turn timer: auto-play a valid card if timeout expires
+  const timeoutSec = Math.max(10, Number(room.settings?.turnTimeout ?? 25));
+  const expectedStart = room.turnStartTime;
+  const timer = setTimeout(() => {
+    if (room.state !== 'playing' || room.currentTurnPlayerId !== activePlayer.id || room.turnStartTime !== expectedStart || room.pendingTrickResolution) {
+      return;
+    }
+    const playable = getPlayableKazhuthaCards(activePlayer.hand, room.leadSuit, room.isFirstTrickOfRound);
+    if (playable.length > 0) {
+      playKazhuthaCard({ roomCode: room.code, playerId: activePlayer.id, cardId: playable[0].id });
+      broadcastKazhuthaRoom(room);
+      scheduleKazhuthaNextStep(room);
+    }
+  }, (timeoutSec + 2) * 1000);
+  roomTimers.set(room.code, timer);
+}
+
+// Helper to lookup either Rummy or Kazhutha room by code
+function findAnyRoom(code) {
+  const rummy = getRoom(code);
+  if (rummy) return { type: 'rummy', room: rummy };
+  const kazhutha = getKazhuthaRoom(code);
+  if (kazhutha) return { type: 'kazhutha', room: kazhutha };
+  return null;
+}
+
+// =========================================================================
+// SOCKET CONNECTION HANDLER
+// =========================================================================
 io.on('connection', (socket) => {
   let currentRoomCode = null;
   let currentPlayerId = null;
 
-  socket.on('create_room', ({ hostId, hostName, settings }, callback) => {
+  socket.on('create_room', ({ hostId, hostName, settings, gameType = 'rummy' }, callback) => {
+    if (gameType === 'kazhutha') {
+      const room = createKazhuthaRoom({ hostId, hostName, settings });
+      currentRoomCode = room.code;
+      currentPlayerId = hostId;
+      bindPlayerSocket(room, hostId, socket);
+      if (typeof callback === 'function') {
+        callback({ success: true, room: getSanitizedKazhuthaRoom(room, hostId) });
+      }
+      return;
+    }
+
     const room = createRoom({ hostId, hostName, settings });
     currentRoomCode = room.code;
     currentPlayerId = hostId;
-
     bindPlayerSocket(room, hostId, socket);
-    const sanitized = getSanitizedRoomForPlayer(room, hostId);
     if (typeof callback === 'function') {
-      callback({ success: true, room: sanitized });
+      callback({ success: true, room: getSanitizedRoomForPlayer(room, hostId) });
     }
   });
 
   socket.on('join_room', ({ roomCode, playerId, playerName }, callback) => {
     const normalizedCode = (roomCode || '').trim().toUpperCase();
+    const found = findAnyRoom(normalizedCode);
+    if (!found) {
+      if (typeof callback === 'function') return callback({ success: false, error: 'Room not found' });
+      return;
+    }
+
+    if (found.type === 'kazhutha') {
+      const res = joinKazhuthaRoom({ roomCode: normalizedCode, playerId, playerName });
+      if (res.error) {
+        if (typeof callback === 'function') return callback({ success: false, error: res.error });
+        return;
+      }
+      currentRoomCode = res.room.code;
+      currentPlayerId = playerId;
+      bindPlayerSocket(res.room, playerId, socket);
+      broadcastKazhuthaRoom(res.room);
+      if (typeof callback === 'function') {
+        callback({ success: true, room: getSanitizedKazhuthaRoom(res.room, playerId) });
+      }
+      return;
+    }
+
     const res = joinRoom({ roomCode: normalizedCode, playerId, playerName });
     if (res.error) {
-      if (typeof callback === 'function') {
-        return callback({ success: false, error: res.error });
-      }
+      if (typeof callback === 'function') return callback({ success: false, error: res.error });
       return;
     }
 
     currentRoomCode = res.room.code;
     currentPlayerId = playerId;
     bindPlayerSocket(res.room, playerId, socket);
-
     broadcastRoom(res.room);
     if (typeof callback === 'function') {
       callback({ success: true, room: getSanitizedRoomForPlayer(res.room, playerId) });
     }
   });
 
-  // Seamless auto-rejoin after mobile network switch / WhatsApp app switch
   socket.on('rejoin_room', ({ roomCode, playerId }, callback) => {
     const normalizedCode = (roomCode || '').trim().toUpperCase();
-    const room = getRoom(normalizedCode);
-    if (!room) {
-      if (typeof callback === 'function') {
-        return callback({ success: false, error: 'Room no longer exists' });
-      }
+    const found = findAnyRoom(normalizedCode);
+    if (!found) {
+      if (typeof callback === 'function') return callback({ success: false, error: 'Room no longer exists' });
       return;
     }
 
-    const player = bindPlayerSocket(room, playerId, socket);
+    const player = found.room.players.find(p => p.id === playerId && !p.hasExited);
     if (!player) {
-      if (typeof callback === 'function') {
-        return callback({ success: false, error: 'Player not found in room' });
-      }
+      if (typeof callback === 'function') return callback({ success: false, error: 'Player not found in room' });
       return;
     }
 
-    currentRoomCode = room.code;
+    bindPlayerSocket(found.room, playerId, socket);
+    currentRoomCode = found.room.code;
     currentPlayerId = playerId;
 
-    broadcastRoom(room);
-    if (typeof callback === 'function') {
-      callback({ success: true, room: getSanitizedRoomForPlayer(room, playerId) });
+    if (found.type === 'kazhutha') {
+      broadcastKazhuthaRoom(found.room);
+      if (typeof callback === 'function') {
+        callback({ success: true, room: getSanitizedKazhuthaRoom(found.room, playerId) });
+      }
+    } else {
+      broadcastRoom(found.room);
+      if (typeof callback === 'function') {
+        callback({ success: true, room: getSanitizedRoomForPlayer(found.room, playerId) });
+      }
     }
   });
 
   socket.on('update_name', ({ roomCode, playerId, newName }) => {
-    const room = getRoom(roomCode);
-    if (room) bindPlayerSocket(room, playerId, socket);
-    const res = updatePlayerName({ roomCode, playerId, newName });
-    if (!res.error) {
-      broadcastRoom(res.room);
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    bindPlayerSocket(found.room, playerId, socket);
+    if (found.type === 'kazhutha') {
+      const p = found.room.players.find(pl => pl.id === playerId);
+      if (p && newName?.trim()) {
+        p.name = newName.trim().slice(0, 16);
+        broadcastKazhuthaRoom(found.room);
+      }
+      return;
     }
+    const res = updatePlayerName({ roomCode, playerId, newName });
+    if (!res.error) broadcastRoom(res.room);
   });
 
   socket.on('set_ready', ({ roomCode, playerId, isReady }) => {
-    const room = getRoom(roomCode);
-    if (room) bindPlayerSocket(room, playerId, socket);
-    const res = setPlayerReady({ roomCode, playerId, isReady });
-    if (!res.error) {
-      broadcastRoom(res.room);
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    bindPlayerSocket(found.room, playerId, socket);
+    if (found.type === 'kazhutha') {
+      const p = found.room.players.find(pl => pl.id === playerId);
+      if (p) {
+        p.isReady = Boolean(isReady);
+        broadcastKazhuthaRoom(found.room);
+      }
+      return;
     }
+    const res = setPlayerReady({ roomCode, playerId, isReady });
+    if (!res.error) broadcastRoom(res.room);
   });
 
   socket.on('add_bot', ({ roomCode }) => {
-    const room = getRoom(roomCode);
-    if (!room || room.players.length >= room.settings.maxPlayers) return;
-    if (currentPlayerId) bindPlayerSocket(room, currentPlayerId, socket);
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    if (currentPlayerId) bindPlayerSocket(found.room, currentPlayerId, socket);
+
+    if (found.type === 'kazhutha') {
+      const res = addBotToKazhuthaRoom(found.room.code);
+      if (!res.error) broadcastKazhuthaRoom(found.room);
+      return;
+    }
+
+    const room = found.room;
+    if (room.players.length >= room.settings.maxPlayers) return;
     const botId = `bot_${Date.now()}_${Math.floor(Math.random() * 1000)}`;
     const existingNames = room.players.map(p => p.name);
     const [botName] = pickRandomBotNames(1, existingNames);
@@ -384,10 +625,22 @@ io.on('connection', (socket) => {
   });
 
   socket.on('start_game', ({ roomCode }) => {
-    const room = getRoom(roomCode);
-    if (!room) return;
-    if (currentPlayerId) bindPlayerSocket(room, currentPlayerId, socket);
-    const res = startRound(room.code);
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    if (currentPlayerId) bindPlayerSocket(found.room, currentPlayerId, socket);
+
+    if (found.type === 'kazhutha') {
+      const res = startKazhuthaRound(found.room.code);
+      if (!res.error) {
+        broadcastKazhuthaRoom(res.room);
+        scheduleKazhuthaNextStep(res.room);
+      } else {
+        socket.emit('action_error', res.error);
+      }
+      return;
+    }
+
+    const res = startRound(found.room.code);
     if (!res.error) {
       broadcastRoom(res.room);
       startTurnTimer(res.room);
@@ -396,6 +649,7 @@ io.on('connection', (socket) => {
     }
   });
 
+  // RUMMY ACTIONS
   socket.on('draw_card', ({ roomCode, playerId, source }) => {
     const room = getRoom(roomCode);
     if (room) {
@@ -403,17 +657,13 @@ io.on('connection', (socket) => {
       currentPlayerId = playerId;
       bindPlayerSocket(room, playerId, socket);
     }
-
     const res = playerDrawCard({ roomCode, playerId, source });
     if (!res.error) {
       broadcastRoom(res.room);
       startTurnTimer(res.room);
     } else {
       socket.emit('action_error', res.error);
-      // Immediately resync client state so UI self-heals if out of sync!
-      if (room) {
-        socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
-      }
+      if (room) socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
     }
   });
 
@@ -424,7 +674,6 @@ io.on('connection', (socket) => {
       currentPlayerId = playerId;
       bindPlayerSocket(room, playerId, socket);
     }
-
     const res = playerDiscardCard({ roomCode, playerId, cardId });
     if (!res.error) {
       if (res.justUnlockedJoker) {
@@ -434,9 +683,7 @@ io.on('connection', (socket) => {
       startTurnTimer(res.room);
     } else {
       socket.emit('action_error', res.error);
-      if (room) {
-        socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
-      }
+      if (room) socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
     }
   });
 
@@ -448,15 +695,15 @@ io.on('connection', (socket) => {
     if (!res.error) {
       broadcastRoom(res.room);
       if (res.room.state === 'playing') {
-        startTurnTimer(res.room);
+        if (res.turnAdvanced) {
+          startTurnTimer(res.room);
+        }
       } else {
         clearTurnTimer(res.room.code);
       }
     } else {
       socket.emit('action_error', res.error);
-      if (room) {
-        socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
-      }
+      if (room) socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
     }
   });
 
@@ -474,9 +721,7 @@ io.on('connection', (socket) => {
       }
     } else {
       socket.emit('action_error', res.error);
-      if (room) {
-        socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
-      }
+      if (room) socket.emit('room_update', getSanitizedRoomForPlayer(room, playerId));
     }
   });
 
@@ -487,32 +732,87 @@ io.on('connection', (socket) => {
     const res = playerApproveShow({ roomCode, playerId });
     if (!res.error) {
       broadcastRoom(res.room);
-      clearTurnTimer(res.room.code);
+      if (res.allApproved) {
+        clearTurnTimer(res.room.code);
+      }
     } else {
       socket.emit('action_error', res.error);
     }
   });
 
-  socket.on('player_leave_option', ({ roomCode, playerId, option }) => {
-    const room = getRoom(roomCode);
-    const res = playerLeaveOption({ roomCode, playerId, option });
+  // KAZHUTHA ACTION
+  socket.on('play_kazhutha_card', ({ roomCode, playerId, cardId }) => {
+    const room = getKazhuthaRoom(roomCode);
+    if (room) {
+      currentRoomCode = room.code;
+      currentPlayerId = playerId;
+      bindPlayerSocket(room, playerId, socket);
+    }
+    const res = playKazhuthaCard({ roomCode, playerId, cardId });
     if (!res.error) {
+      broadcastKazhuthaRoom(res.room);
+      scheduleKazhuthaNextStep(res.room);
+    } else {
+      socket.emit('action_error', res.error);
+      if (room) socket.emit('room_update', getSanitizedKazhuthaRoom(room, playerId));
+    }
+  });
+
+  // CLEAN EXIT ROOM (Detaches socket immediately so player NEVER gets pulled back, migrates host cleanly!)
+  const handleExitEvent = ({ roomCode, playerId, option = 'remove' }) => {
+    const found = findAnyRoom(roomCode);
+    if (found) {
+      socket.leave(found.room.code);
+    }
+    currentRoomCode = null;
+    currentPlayerId = null;
+
+    if (!found) return;
+
+    if (found.type === 'kazhutha') {
+      const res = exitKazhuthaRoom({ roomCode: found.room.code, playerId });
+      if (res.roomDeleted) {
+        clearTurnTimer(found.room.code);
+        return;
+      }
+      if (!res.error && res.room) {
+        if (res.newHost) {
+          io.to(res.room.code).emit('host_changed', { newHostId: res.newHost.id, newHostName: res.newHost.name });
+        }
+        broadcastKazhuthaRoom(res.room);
+        if (res.room.state === 'playing') {
+          scheduleKazhuthaNextStep(res.room);
+        }
+      }
+      return;
+    }
+
+    const res = playerExitRoom({ roomCode: found.room.code, playerId, option });
+    if (res.roomDeleted) {
+      clearTurnTimer(found.room.code);
+      return;
+    }
+    if (!res.error && res.room) {
+      if (res.newHost) {
+        io.to(res.room.code).emit('host_changed', { newHostId: res.newHost.id, newHostName: res.newHost.name });
+      }
       broadcastRoom(res.room);
       if (res.room.state === 'playing') {
         startTurnTimer(res.room);
-      } else if (room) {
-        clearTurnTimer(room.code);
+      } else {
+        clearTurnTimer(res.room.code);
       }
     }
-  });
+  };
+
+  socket.on('leave_room', handleExitEvent);
+  socket.on('player_leave_option', handleExitEvent);
 
   socket.on('add_midgame_player', ({ roomCode, name, isBot, initialScore }) => {
     const room = getRoom(roomCode);
     if (room && currentPlayerId) bindPlayerSocket(room, currentPlayerId, socket);
     const res = addMidGamePlayer({ roomCode, name, isBot, initialScore });
-    if (!res.error) {
-      broadcastRoom(res.room);
-    }
+    if (!res.error) broadcastRoom(res.room);
   });
 
   socket.on('update_groups', ({ roomCode, playerId, groups }) => {
@@ -521,59 +821,79 @@ io.on('connection', (socket) => {
       currentRoomCode = room.code;
       currentPlayerId = playerId;
       bindPlayerSocket(room, playerId, socket);
+      // Do not overwrite locked groups after player already approved show
+      if (room.state === 'show_review' && (room.approvedPlayerIds || []).includes(playerId)) {
+        return;
+      }
     }
-
     const res = updatePlayerGroups({ roomCode, playerId, groups });
     if (!res.error) {
       if (res.justUnlockedJoker) {
         socket.emit('joker_unlocked_alert', { wildJoker: res.room.wildJoker });
       }
-      // Send updated sanitized state back to self
       socket.emit('room_update', getSanitizedRoomForPlayer(res.room, playerId));
     }
   });
 
   socket.on('next_round', ({ roomCode }) => {
-    const room = getRoom(roomCode);
-    if (room && currentPlayerId) bindPlayerSocket(room, currentPlayerId, socket);
-    const res = startRound(roomCode);
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    if (currentPlayerId) bindPlayerSocket(found.room, currentPlayerId, socket);
+
+    if (found.type === 'kazhutha') {
+      const res = startKazhuthaRound(found.room.code);
+      if (!res.error) {
+        broadcastKazhuthaRoom(res.room);
+        scheduleKazhuthaNextStep(res.room);
+      }
+      return;
+    }
+
+    const res = startRound(found.room.code);
     if (!res.error) {
       broadcastRoom(res.room);
       startTurnTimer(res.room);
     }
   });
 
-  socket.on('close_room', ({ roomCode }) => {
-    const room = getRoom(roomCode);
-    if (room) {
-      clearTurnTimer(room.code);
-      io.to(room.code).emit('room_closed', { message: 'Room has been closed by host' });
-      deleteRoom(room.code);
+  socket.on('close_room', ({ roomCode, playerId }) => {
+    // Redirect close_room through host-migrating exit when other live humans exist!
+    const found = findAnyRoom(roomCode);
+    if (!found) return;
+    const otherLiveHumans = found.room.players.filter(p => !p.isBot && !p.hasExited && p.id !== (playerId || currentPlayerId));
+    if (otherLiveHumans.length > 0 && (playerId || currentPlayerId)) {
+      handleExitEvent({ roomCode: found.room.code, playerId: playerId || currentPlayerId, option: 'remove' });
+      return;
     }
+    clearTurnTimer(found.room.code);
+    io.to(found.room.code).emit('room_closed', { message: 'Room has been closed' });
+    if (found.type === 'kazhutha') deleteKazhuthaRoom(found.room.code);
+    else deleteRoom(found.room.code);
   });
 
   socket.on('disconnect', () => {
     if (currentRoomCode && currentPlayerId) {
-      const room = getRoom(currentRoomCode);
-      if (room) {
+      const found = findAnyRoom(currentRoomCode);
+      if (found) {
+        const room = found.room;
         const player = room.players.find(p => p.id === currentPlayerId);
-        // Only clear if this disconnecting socket is still the active socket for this player
         if (player && player.socketId === socket.id) {
           player.socketId = null;
-          broadcastRoom(room);
+          if (found.type === 'kazhutha') broadcastKazhuthaRoom(room);
+          else broadcastRoom(room);
 
-          // In lobby, give non-host players a 45-second grace period to reconnect (e.g. switching apps)
           if (room.state === 'lobby' && !player.isHost) {
             const key = `${room.code}:${player.id}`;
             clearLobbyDisconnectTimer(room.code, player.id);
             const timer = setTimeout(() => {
               lobbyDisconnectTimers.delete(key);
-              const latestRoom = getRoom(room.code);
-              if (!latestRoom || latestRoom.state !== 'lobby') return;
-              const p = latestRoom.players.find(pl => pl.id === player.id);
+              const latest = findAnyRoom(room.code);
+              if (!latest || latest.room.state !== 'lobby') return;
+              const p = latest.room.players.find(pl => pl.id === player.id);
               if (p && !p.socketId) {
-                latestRoom.players = latestRoom.players.filter(pl => pl.id !== player.id);
-                broadcastRoom(latestRoom);
+                latest.room.players = latest.room.players.filter(pl => pl.id !== player.id);
+                if (latest.type === 'kazhutha') broadcastKazhuthaRoom(latest.room);
+                else broadcastRoom(latest.room);
               }
             }, 45000);
             lobbyDisconnectTimers.set(key, timer);
@@ -586,13 +906,15 @@ io.on('connection', (socket) => {
 
 // Fallback to index.html for client-side routing
 app.get('*', (req, res) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
   res.sendFile(path.join(__dirname, '../dist/index.html'));
 });
 
 server.listen(PORT, '0.0.0.0', () => {
   const localIp = getLocalIpAddress();
   console.log(`=================================================`);
-  console.log(`♠ ♥ Rummy-Mullai palam ♦ ♣ Server Running!`);
+  console.log(`♠ ♥ Rummy & Kazhutha - Mullayi Palam ♦ ♣ Server Running!`);
+  console.log(`Build Version:  ${APP_BUILD_VERSION}`);
   console.log(`Local Access:   http://localhost:${PORT}`);
   console.log(`Wi-Fi / Hotspot: http://${localIp}:${PORT}`);
   console.log(`=================================================`);

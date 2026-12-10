@@ -193,9 +193,53 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
             }
             activeBot.groups = decision.bestGroups;
             activeBot.roundPoints = 0;
-            next.state = 'show_review';
             next.declaredBy = activeBot.id;
             next.winner = activeBot;
+
+            const humanP = next.players.find(p => p.id === 'player_me');
+            if (!humanP || humanP.status !== 'active') {
+              for (const p of next.players) {
+                if (p.id !== activeBot.id && p.status === 'active') {
+                  p.groups = autoGroupCards(p.hand, next.wildJoker);
+                  const pEval = calculateHandScore(p.groups, next.wildJoker);
+                  p.roundPoints = pEval.points;
+                  p.score += pEval.points;
+                }
+              }
+              const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+              for (const p of next.players) {
+                if (next.settings?.maxPoints > 0 && p.score >= maxScore) {
+                  p.status = 'eliminated';
+                }
+              }
+              next.state = 'round_ended';
+              const surviving = next.players.filter(p => p.status !== 'eliminated' && (next.settings.maxPoints === 0 || p.score < maxScore));
+              if (surviving.length <= 1) {
+                next.state = 'match_ended';
+                next.winner = surviving[0] || activeBot;
+              }
+              next.roundHistory = [
+                ...next.roundHistory,
+                {
+                  round: next.roundNumber,
+                  winnerId: activeBot.id,
+                  winnerName: activeBot.name,
+                  reason: 'Valid Show by ' + activeBot.name,
+                  scores: next.players.map(p => ({
+                    playerId: p.id,
+                    name: p.name,
+                    roundPoints: p.roundPoints,
+                    totalScore: p.score,
+                    status: p.status,
+                  }))
+                }
+              ];
+            } else {
+              next.state = 'show_review';
+              next.approvedPlayerIds = next.players
+                .filter(p => p.status === 'active' && p.isBot)
+                .map(p => p.id);
+            }
             return next;
           }
 
@@ -350,8 +394,14 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
   const handleDrop = () => {
     setRoom(prev => {
-      const next = { ...prev };
+      if (prev.state !== 'playing') return prev;
+      const next = { ...prev, players: prev.players.map(p => ({ ...p })) };
       const player = next.players.find(p => p.id === 'player_me');
+      if (!player || player.status !== 'active') return prev;
+
+      const isMyTurn = next.currentTurnPlayerId === 'player_me';
+      if (isMyTurn && next.turnPhase === 'discard') return prev;
+
       const dropPts = player.turnsPlayedThisRound === 0 ? next.settings.firstDrop : next.settings.middleDrop;
       player.status = 'dropped';
       player.roundPoints = dropPts;
@@ -376,20 +426,23 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           next.winner = surviving[0] || winner;
         }
 
-        next.roundHistory.push({
-          round: next.roundNumber,
-          winnerId: winner?.id,
-          winnerName: winner ? winner.name : 'Unknown',
-          reason: 'All other players dropped',
-          scores: next.players.map(p => ({
-            playerId: p.id,
-            name: p.name,
-            roundPoints: p.roundPoints,
-            totalScore: p.score,
-            status: p.status,
-          }))
-        });
-      } else {
+        next.roundHistory = [
+          ...next.roundHistory,
+          {
+            round: next.roundNumber,
+            winnerId: winner?.id,
+            winnerName: winner ? winner.name : 'Unknown',
+            reason: 'All other players dropped',
+            scores: next.players.map(p => ({
+              playerId: p.id,
+              name: p.name,
+              roundPoints: p.roundPoints,
+              totalScore: p.score,
+              status: p.status,
+            }))
+          }
+        ];
+      } else if (isMyTurn) {
         next.currentTurnPlayerId = activePlayers[0].id;
         next.turnPhase = 'draw';
       }
@@ -422,9 +475,45 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       const evalRes = calculateHandScore(player.groups, next.wildJoker);
       if (evalRes.isValidDeclare) {
         player.roundPoints = 0;
-        next.state = 'show_review';
         next.declaredBy = player.id;
+        // All opponents in offline mode are bots -> auto-group and finalize round immediately!
+        for (const p of next.players) {
+          if (p.id !== player.id && p.status === 'active') {
+            p.groups = autoGroupCards(p.hand, next.wildJoker);
+            const pEval = calculateHandScore(p.groups, next.wildJoker);
+            p.roundPoints = pEval.points;
+            p.score += pEval.points;
+          }
+        }
+        const maxScore = (next.settings?.maxPoints && Number(next.settings.maxPoints) > 0) ? Number(next.settings.maxPoints) : 80;
+        for (const p of next.players) {
+          if (next.settings?.maxPoints > 0 && p.score >= maxScore) {
+            p.status = 'eliminated';
+          }
+        }
+        next.state = 'round_ended';
         next.winner = player;
+        const surviving = next.players.filter(p => p.status !== 'eliminated' && (next.settings.maxPoints === 0 || p.score < maxScore));
+        if (surviving.length <= 1) {
+          next.state = 'match_ended';
+          next.winner = surviving[0] || player;
+        }
+        next.roundHistory = [
+          ...next.roundHistory,
+          {
+            round: next.roundNumber,
+            winnerId: player.id,
+            winnerName: player.name,
+            reason: 'Valid Show by ' + player.name,
+            scores: next.players.map(p => ({
+              playerId: p.id,
+              name: p.name,
+              roundPoints: p.roundPoints,
+              totalScore: p.score,
+              status: p.status,
+            }))
+          }
+        ];
       } else {
         // Wrong show
         alert('Wrong Show! Penalty 80 points!');
@@ -654,7 +743,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       <GameTable
         room={{
           ...room,
-          wildJoker: (room.settings.jokerMode === 'open' || me.hasUnlockedJoker || room.state !== 'playing')
+          wildJoker: (room.settings.jokerMode === 'open' || me.hasUnlockedJoker || me.status === 'eliminated' || room.state !== 'playing')
             ? room.wildJoker
             : null
         }}

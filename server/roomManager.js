@@ -155,6 +155,7 @@ export function startRound(roomCode) {
   room.state = 'playing';
   room.declaredBy = null;
   room.declareResult = null;
+  room.approvedPlayerIds = [];
 
   // Create and shuffle shoe with customizable deck count
   const shoe = createShoe(room.settings.deckCount || 2);
@@ -307,19 +308,105 @@ export function playerDiscardCard({ roomCode, playerId, cardId }) {
   return { room, player, discardedCard, justUnlockedJoker };
 }
 
+// Helper: Transfer host role cleanly to a live human player if current host leaves or gets eliminated & closes
+export function transferHostIfNeeded(room, excludePlayerId = null) {
+  if (!room) return null;
+  const currentHost = room.players.find(p => p.isHost || p.id === room.hostId);
+  const needsTransfer =
+    !currentHost ||
+    currentHost.id === excludePlayerId ||
+    currentHost.hasExited ||
+    currentHost.isBot;
+
+  if (!needsTransfer) return null;
+
+  const candidates = room.players.filter(p => !p.isBot && !p.hasExited && p.id !== excludePlayerId);
+  const nextHost =
+    candidates.find(p => p.status !== 'eliminated' && p.socketId) ||
+    candidates.find(p => p.status !== 'eliminated') ||
+    candidates.find(p => p.socketId) ||
+    candidates[0] ||
+    null;
+
+  for (const p of room.players) {
+    p.isHost = false;
+  }
+  if (nextHost) {
+    nextHost.isHost = true;
+    room.hostId = nextHost.id;
+    return nextHost;
+  }
+  room.hostId = null;
+  return null;
+}
+
+// Helper: Finalize show_review once ALL active players have approved their arranged cards
+function finalizeShowReviewIfComplete(room) {
+  if (!room || room.state !== 'show_review') return { allApproved: false };
+
+  const approvedSet = new Set(room.approvedPlayerIds || []);
+  const activePlayers = room.players.filter(p => p.status === 'active');
+
+  // Auto-approve bots & declarer if not already recorded
+  for (const p of activePlayers) {
+    if (p.id === room.declaredBy) {
+      p.roundPoints = 0;
+      approvedSet.add(p.id);
+    } else if (p.isBot && !approvedSet.has(p.id)) {
+      p.groups = autoGroupCards(p.hand, room.wildJoker);
+      const pEval = calculateHandScore(p.groups, room.wildJoker);
+      p.roundPoints = pEval.points;
+      approvedSet.add(p.id);
+    }
+  }
+  room.approvedPlayerIds = Array.from(approvedSet);
+
+  const pendingPlayers = activePlayers.filter(p => !approvedSet.has(p.id));
+  if (pendingPlayers.length > 0) {
+    return {
+      allApproved: false,
+      approvedCount: activePlayers.length - pendingPlayers.length,
+      totalRequired: activePlayers.length,
+      pendingNames: pendingPlayers.map(p => p.name)
+    };
+  }
+
+  // Everyone has approved! Apply locked roundPoints to cumulative score and end round!
+  for (const p of activePlayers) {
+    if (p.id !== room.declaredBy) {
+      if (typeof p.roundPoints !== 'number' || Number.isNaN(p.roundPoints)) {
+        const pEval = calculateHandScore(p.groups, room.wildJoker);
+        p.roundPoints = pEval.points;
+      }
+      p.score += p.roundPoints;
+    } else {
+      p.roundPoints = 0;
+    }
+  }
+
+  const winner = room.players.find(p => p.id === room.declaredBy);
+  endRound(room, room.declaredBy, 'Valid Show by ' + (winner ? winner.name : 'Unknown'));
+  return { allApproved: true, roundEnded: true, winner };
+}
+
 export function playerDropRound({ roomCode, playerId }) {
   const room = getRoom(roomCode);
   if (!room || room.state !== 'playing') return { error: 'Game not in playing state' };
-  if (room.currentTurnPlayerId !== playerId) return { error: 'Can only drop on your turn' };
-  if (room.turnPhase !== 'draw') return { error: 'Cannot drop after drawing card' };
+
+  // Allow dropping ANYTIME before or on your turn — ONLY blocked if you ALREADY drew a 14th card on your turn!
+  const isMyTurn = room.currentTurnPlayerId === playerId;
+  if (isMyTurn && room.turnPhase === 'discard') {
+    return { error: 'കാർഡ് എടുത്ത ശേഷം ഡ്രോപ്പ് ചെയ്യാൻ കഴിയില്ല (Cannot drop after drawing a card)' };
+  }
 
   const player = room.players.find(p => p.id === playerId);
   if (!player || player.status !== 'active') return { error: 'Invalid player' };
 
-  // Calculate drop points: First drop if 0 turns played, otherwise middle drop
-  const dropPoints = player.turnsPlayedThisRound === 0
-    ? room.settings.firstDrop
-    : room.settings.middleDrop;
+  // First drop if 0 turns played, otherwise middle drop
+  const isFirstDrop = player.turnsPlayedThisRound === 0;
+  const dropPoints = isFirstDrop
+    ? Number(room.settings.firstDrop ?? 20)
+    : Number(room.settings.middleDrop ?? 40);
 
   player.status = 'dropped';
   player.roundPoints = dropPoints;
@@ -333,15 +420,17 @@ export function playerDropRound({ roomCode, playerId }) {
   // Check if only 1 active player remains
   const remainingActive = room.players.filter(p => p.status === 'active');
   if (remainingActive.length === 1) {
-    // The only remaining active player wins the round
     const roundWinner = remainingActive[0];
     roundWinner.roundPoints = 0;
     endRound(room, roundWinner.id, 'All other players dropped');
-    return { room, roundEnded: true, winner: roundWinner };
+    return { room, roundEnded: true, winner: roundWinner, dropPoints, isFirstDrop };
   }
 
-  advanceTurn(room);
-  return { room, player, dropPoints };
+  // Only advance turn if it was the dropping player's turn; otherwise current player keeps playing uninterrupted!
+  if (isMyTurn) {
+    advanceTurn(room);
+  }
+  return { room, player, dropPoints, isFirstDrop, turnAdvanced: isMyTurn };
 }
 
 export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
@@ -359,7 +448,6 @@ export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
     const cardIndex = player.hand.findIndex(c => c.id === discardCardId);
     if (cardIndex !== -1) {
       [finishCard] = player.hand.splice(cardIndex, 1);
-      // Remove from groups
       for (const group of player.groups) {
         const idx = group.findIndex(c => c.id === discardCardId);
         if (idx !== -1) {
@@ -367,6 +455,7 @@ export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
           break;
         }
       }
+      player.groups = player.groups.filter(g => g.length > 0);
       room.discardPile.push(finishCard);
     }
   }
@@ -375,11 +464,17 @@ export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
   const evalResult = calculateHandScore(player.groups, room.wildJoker);
 
   if (evalResult.isValidDeclare) {
-    // Valid Declaration! Move to show_review phase so other players can rearrange hand to reduce points!
     player.roundPoints = 0;
     room.state = 'show_review';
     room.declaredBy = playerId;
     room.winner = player;
+    room.approvedPlayerIds = [playerId];
+
+    // Auto-approve bots immediately; if all active players are already approved (e.g. solo human vs bots), finalize immediately!
+    const check = finalizeShowReviewIfComplete(room);
+    if (check.allApproved) {
+      return { room, valid: true, evalResult, winner: player, roundEnded: true };
+    }
     return { room, valid: true, evalResult, winner: player, showReview: true };
   } else {
     // Invalid Declaration / Wrong Show: penalty of 80 points!
@@ -387,7 +482,11 @@ export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
     player.roundPoints = 80;
     player.score += 80;
 
-    // Check if only 1 active player remains
+    const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+    if (room.settings?.maxPoints > 0 && player.score >= maxScore) {
+      player.status = 'eliminated';
+    }
+
     const remainingActive = room.players.filter(p => p.status === 'active');
     if (remainingActive.length === 1) {
       const winner = remainingActive[0];
@@ -576,6 +675,12 @@ function endRound(room, winnerId, reason) {
   if (survivingPlayers.length <= 1) {
     room.state = 'match_ended';
     room.winner = survivingPlayers[0] || winner;
+  } else {
+    // If the current host just got eliminated, promote a surviving live human player to host so Next Round can continue!
+    const currentHost = room.players.find(p => p.isHost || p.id === room.hostId);
+    if (currentHost && currentHost.status === 'eliminated') {
+      transferHostIfNeeded(room, currentHost.id);
+    }
   }
 }
 
@@ -638,61 +743,101 @@ export function updatePlayerGroups({ roomCode, playerId, groups }) {
   return { room, player, justUnlockedJoker };
 }
 
-// User requirement: Review & Approve Show before calculating scores and ending round
+// Per-player Show Approval: Each active player arranges their cards and approves individually.
+// Round ends and scoreboard reveals ONLY once ALL active players have approved!
 export function playerApproveShow({ roomCode, playerId }) {
   const room = getRoom(roomCode);
   if (!room || room.state !== 'show_review') return { error: 'Not in show review state' };
 
-  // Calculate final points for all active players based on their arranged groups
-  for (const p of room.players) {
-    if (p.id !== room.declaredBy && p.status === 'active') {
-      if (p.isBot) {
-        p.groups = autoGroupCards(p.hand, room.wildJoker);
-      }
-      const pEval = calculateHandScore(p.groups, room.wildJoker);
-      p.roundPoints = pEval.points;
-      p.score += pEval.points;
-    } else if (p.id === room.declaredBy) {
-      p.roundPoints = 0;
-    }
+  const player = room.players.find(p => p.id === playerId);
+  if (!player) return { error: 'Player not found' };
+
+  if (!Array.isArray(room.approvedPlayerIds)) {
+    room.approvedPlayerIds = [room.declaredBy].filter(Boolean);
   }
 
-  const winner = room.players.find(p => p.id === room.declaredBy);
-  endRound(room, room.declaredBy, 'Valid Show by ' + (winner ? winner.name : 'Unknown'));
-  return { room, roundEnded: true, winner };
+  // Calculate and lock this player's points based on their arranged groups
+  if (player.status === 'active' && player.id !== room.declaredBy && !room.approvedPlayerIds.includes(playerId)) {
+    const pEval = calculateHandScore(player.groups, room.wildJoker);
+    player.roundPoints = pEval.points;
+    room.approvedPlayerIds.push(playerId);
+  }
+
+  const result = finalizeShowReviewIfComplete(room);
+  return { room, ...result };
 }
 
-// User requirement: Player leave option (auto-play by bot vs complete elimination)
-export function playerLeaveOption({ roomCode, playerId, option }) {
+// Clean Exit from Room (Works for active, dropped, OUT/eliminated, lobby players, AND migrates host cleanly!)
+export function playerExitRoom({ roomCode, playerId, option = 'remove' }) {
   const room = getRoom(roomCode);
   if (!room) return { error: 'Room not found' };
 
   const player = room.players.find(p => p.id === playerId);
   if (!player) return { error: 'Player not found' };
 
-  if (option === 'auto') {
+  // Detach socket immediately so exiting player NEVER gets pulled back into the game
+  player.socketId = null;
+
+  if (room.state === 'lobby') {
+    room.players = room.players.filter(p => p.id !== playerId);
+    const remainingHumans = room.players.filter(p => !p.isBot && !p.hasExited);
+    if (remainingHumans.length === 0) {
+      deleteRoom(room.code);
+      return { roomDeleted: true };
+    }
+    const newHost = transferHostIfNeeded(room, playerId);
+    return { room, newHost };
+  }
+
+  if (option === 'auto' && player.status === 'active') {
     player.isBot = true;
     player.name = player.name + ' (Bot)';
+    player.hasExited = true;
   } else {
-    // User requirement: When a player quits/leaves completely, assign MAX points
-    const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
-    player.score = maxScore;
-    player.roundPoints = maxScore;
-    player.status = 'eliminated';
-    if (room.currentTurnPlayerId === playerId && room.state === 'playing') {
-      advanceTurn(room);
+    player.hasExited = true;
+    if (player.status === 'active') {
+      const maxScore = (room.settings?.maxPoints && Number(room.settings.maxPoints) > 0) ? Number(room.settings.maxPoints) : 80;
+      player.score = maxScore;
+      player.roundPoints = maxScore;
+      player.status = 'eliminated';
+      if (room.currentTurnPlayerId === playerId && room.state === 'playing') {
+        advanceTurn(room);
+      }
     }
   }
 
-  const remainingActive = room.players.filter(p => p.status === 'active');
-  if (remainingActive.length <= 1) {
-    const winner = remainingActive[0];
-    if (winner) winner.roundPoints = 0;
-    endRound(room, winner?.id, 'All other players left');
-    return { room, player, roundEnded: true, winner };
+  // Migrate host to a live human player if the host exited!
+  const newHost = transferHostIfNeeded(room, playerId);
+
+  // If zero human players remain in the room, delete it cleanly
+  const remainingHumans = room.players.filter(p => !p.isBot && !p.hasExited);
+  if (remainingHumans.length === 0) {
+    deleteRoom(room.code);
+    return { roomDeleted: true };
   }
 
-  return { room, player };
+  // If in show_review, re-check if all remaining active players have approved
+  if (room.state === 'show_review') {
+    const check = finalizeShowReviewIfComplete(room);
+    return { room, player, newHost, ...check };
+  }
+
+  if (room.state === 'playing') {
+    const remainingActive = room.players.filter(p => p.status === 'active');
+    if (remainingActive.length <= 1) {
+      const winner = remainingActive[0];
+      if (winner) winner.roundPoints = 0;
+      endRound(room, winner?.id, 'All other players left');
+      return { room, player, newHost, roundEnded: true, winner };
+    }
+  }
+
+  return { room, player, newHost };
+}
+
+// Legacy alias kept for compatibility
+export function playerLeaveOption({ roomCode, playerId, option }) {
+  return playerExitRoom({ roomCode, playerId, option });
 }
 
 // User requirement: Mid-game player addition with custom or current max score

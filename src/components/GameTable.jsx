@@ -210,6 +210,8 @@ export default function GameTable({
   const [newlyDrawnCardId, setNewlyDrawnCardId] = useState(null);
   const [validationToast, setValidationToast] = useState(null);
   const [autoSetPressed, setAutoSetPressed] = useState(false);
+  // Spectator mode: null = Auto-Follow active turn player; string = locked onto specific playerId
+  const [spectatePlayerId, setSpectatePlayerId] = useState(null);
 
   // Safe In-App Confirmation Modals (Prevent accidental Wrong Show drops & mobile JS freezes!)
   const [showConfirmModal, setShowConfirmModal] = useState(null); // { cardId, card, isValid, points }
@@ -295,13 +297,57 @@ export default function GameTable({
     }
   }, [isDrawPhase]);
 
-  // Clean non-empty dynamic groups for single-row hand display
+  const isSpectator = me?.status === 'eliminated';
+
+  // Active players whose hands an OUT player can spectate
+  const spectatablePlayers = useMemo(() => {
+    return (room?.players || []).filter(
+      p => p.id !== playerId && p.status !== 'eliminated'
+    );
+  }, [room?.players, playerId]);
+
+  // Resolve currently spectated player (defaults to whoever has the active turn!)
+  const spectatedPlayer = useMemo(() => {
+    if (!isSpectator) return null;
+    if (spectatePlayerId) {
+      const explicit = spectatablePlayers.find(p => p.id === spectatePlayerId);
+      if (explicit) return explicit;
+    }
+    const currentTurnP = spectatablePlayers.find(p => p.id === room?.currentTurnPlayerId);
+    if (currentTurnP) return currentTurnP;
+    return spectatablePlayers.find(p => p.status === 'active') || spectatablePlayers[0] || null;
+  }, [isSpectator, spectatePlayerId, spectatablePlayers, room?.currentTurnPlayerId]);
+
+  // Show Review per-player approval state
+  const activePlayersForApproval = useMemo(
+    () => (room?.players || []).filter(p => p.status === 'active'),
+    [room?.players]
+  );
+  const approvedIds = useMemo(
+    () => room?.approvedPlayerIds || (room?.declaredBy ? [room.declaredBy] : []),
+    [room?.approvedPlayerIds, room?.declaredBy]
+  );
+  const hasApprovedShow = useMemo(() => {
+    if (room?.state !== 'show_review') return false;
+    return approvedIds.includes(playerId) || me?.status !== 'active';
+  }, [room?.state, approvedIds, playerId, me?.status]);
+  const pendingApprovers = useMemo(
+    () => activePlayersForApproval.filter(p => !approvedIds.includes(p.id)),
+    [activePlayersForApproval, approvedIds]
+  );
+  const isHandReadOnly = isSpectator || hasApprovedShow;
+
+  // Clean non-empty dynamic groups for single-row hand display (own hand OR spectated player's live hand!)
   const playerGroups = useMemo(() => {
-    const raw = (me?.groups || []).filter(g => Array.isArray(g) && g.length > 0);
+    const targetPlayer = isSpectator ? spectatedPlayer : me;
+    if (!targetPlayer) return [];
+    const raw = (targetPlayer.groups || []).filter(g => Array.isArray(g) && g.length > 0);
     if (raw.length > 0) return raw;
-    if (me?.hand && me.hand.length > 0) return [me.hand];
+    if (targetPlayer.hand && targetPlayer.hand.length > 0) {
+      return isSpectator ? autoGroupCards(targetPlayer.hand, room?.wildJoker) : [targetPlayer.hand];
+    }
     return [];
-  }, [me?.groups, me?.hand]);
+  }, [isSpectator, spectatedPlayer, me?.groups, me?.hand, room?.wildJoker]);
 
   // Real-time hand evaluation
   const handEval = useMemo(
@@ -391,6 +437,7 @@ export default function GameTable({
 
   // Toggle Card Selection
   const handleCardClick = (card) => {
+    if (isHandReadOnly) return;
     setSelectedCardIds(prev => {
       if (prev.includes(card.id)) {
         return prev.filter(id => id !== card.id);
@@ -765,6 +812,7 @@ export default function GameTable({
 
   // Start Pointer Drag on a Hand Card
   const handleHandCardPointerDown = (e, card, groupIdx) => {
+    if (isHandReadOnly) return;
     if (e.button !== undefined && e.button !== 0) return;
 
     const rect = e.currentTarget.getBoundingClientRect();
@@ -955,12 +1003,17 @@ export default function GameTable({
 
   const canSeeJoker = room?.wildJoker !== null;
   const isBlindMode = room?.settings?.jokerMode === 'blind';
-  const dropPoints = me?.turnsPlayedThisRound === 0
+  const isFirstDrop = (me?.turnsPlayedThisRound || 0) === 0;
+  const dropLabel = isFirstDrop ? 'First Drop' : 'Middle Drop';
+  const dropShortLabel = isFirstDrop ? '1st Drop' : 'Mid Drop';
+  const dropPoints = isFirstDrop
     ? (room?.settings?.firstDrop ?? 20)
     : (room?.settings?.middleDrop ?? 40);
 
-  const canShowNow = isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
-  const canDiscardNow = isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
+  // Anytime Drop: allowed even BEFORE player's turn (blocked only if already drew 14th card on own turn)
+  const canDropNow = !isSpectator && me?.status === 'active' && room?.state === 'playing' && !(isMyTurn && room?.turnPhase === 'discard');
+  const canShowNow = !isSpectator && isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
+  const canDiscardNow = !isSpectator && isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
 
   return (
     <div className="flex-1 flex flex-col h-full w-full casino-room-bg overflow-hidden select-none relative text-white">
@@ -1051,29 +1104,46 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          2. SHOW REVIEW BANNER
+          2. SHOW REVIEW BANNER (Per-Player Individual Approval!)
          ================================================================ */}
       {room?.state === 'show_review' && (
-        <div className="absolute top-11 inset-x-3 sm:inset-x-10 z-40 p-2.5 sm:p-3 rounded-2xl bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-amber-950/95 border-2 border-amber-400 shadow-2xl flex items-center justify-between gap-3 backdrop-blur-md">
+        <div className="absolute top-11 inset-x-3 sm:inset-x-10 z-40 p-2 sm:p-3 rounded-2xl bg-gradient-to-r from-amber-950/95 via-slate-900/95 to-amber-950/95 border-2 border-amber-400 shadow-2xl flex items-center justify-between gap-2.5 backdrop-blur-md">
           <div className="flex items-center gap-2 min-w-0">
             <Trophy className="w-5 h-5 text-amber-400 flex-shrink-0 animate-bounce" />
-            <div className="truncate">
-              <div className="text-xs sm:text-sm font-black text-amber-300 truncate">
-                🔥 അപ്പേട്ടൻ കീ! ({room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു!)
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-black text-amber-300 flex items-center gap-2 flex-wrap">
+                <span className="truncate">
+                  🔥 അപ്പേട്ടൻ കീ! ({room?.players?.find(p => p.id === room.declaredBy)?.name} ജയിച്ചു!)
+                </span>
+                <span className="px-2 py-0.5 rounded-full bg-emerald-500/20 border border-emerald-400/50 text-emerald-300 text-[10px] font-black flex-shrink-0">
+                  ✅ {activePlayersForApproval.length - pendingApprovers.length}/{activePlayersForApproval.length} Approved
+                </span>
               </div>
-              <div className="text-[10px] text-slate-300 truncate">
-                കാർഡുകൾ ഗ്രൂപ്പ് ചെയ്ത് പോയിന്റ് കുറച്ച ശേഷം Approve ചെയ്യുക.
+              <div className="text-[10px] text-slate-300 truncate mt-0.5">
+                {!hasApprovedShow
+                  ? 'കാർഡുകൾ ഗ്രൂപ്പ് ചെയ്ത് പോയിന്റ് കുറച്ച ശേഷം Approve ചെയ്യുക.'
+                  : pendingApprovers.length > 0
+                  ? `നിങ്ങൾ Approve ചെയ്തു! കാത്തിരിക്കുന്നു: ${pendingApprovers.map(p => p.name).join(', ')}`
+                  : 'എല്ലാവരും Approve ചെയ്തു! സ്കോർ കണക്കാക്കുന്നു...'}
               </div>
             </div>
           </div>
-          <button
-            type="button"
-            onClick={onApproveShow}
-            className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 text-slate-950 font-black text-xs shadow-lg active:scale-95 flex items-center gap-1 flex-shrink-0 cursor-pointer"
-          >
-            <CheckCircle2 className="w-4 h-4" />
-            <span>Approve ({handEval.points}p)</span>
-          </button>
+
+          {!hasApprovedShow ? (
+            <button
+              type="button"
+              onClick={onApproveShow}
+              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 font-black text-xs shadow-lg active:scale-95 flex items-center gap-1 flex-shrink-0 cursor-pointer"
+            >
+              <CheckCircle2 className="w-4 h-4" />
+              <span>Approve ({handEval.points}p)</span>
+            </button>
+          ) : (
+            <div className="px-3 py-1.5 rounded-xl bg-emerald-950/90 border border-emerald-400/60 text-emerald-300 font-black text-xs flex items-center gap-1 flex-shrink-0">
+              <CheckCircle2 className="w-4 h-4" />
+              <span>{me?.id === room.declaredBy ? 'Declared ✓' : isSpectator ? 'Watching' : 'Approved ✓'}</span>
+            </div>
+          )}
         </div>
       )}
 
@@ -1088,18 +1158,26 @@ export default function GameTable({
             {/* OPPONENTS SEATED CLEANLY ABOVE & AROUND THE OVAL RIM (Never covering the red felt!) */}
             {opponents.map((opp, idx) => {
               const isOppTurn = room.currentTurnPlayerId === opp.id;
-              const isEliminated = room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints;
+              const isEliminated = opp.status === 'eliminated' || (room?.settings?.maxPoints > 0 && opp.score >= room.settings.maxPoints);
               const { pos: seatClass, isTop } = getOpponentSeatLayout(idx, opponents.length);
-              const isOffline = opp.connected === false && !opp.isBot;
+              const isOfflineOpp = opp.connected === false && !opp.isBot;
+              const isBeingSpectated = isSpectator && spectatedPlayer?.id === opp.id;
+              const canClickToSpectate = isSpectator && !isEliminated;
 
               if (isTop) {
                 // Compact horizontal pill cleanly ABOVE the top rim so the red table stays 100% open!
                 return (
                   <div
                     key={opp.id}
+                    onClick={() => canClickToSpectate && setSpectatePlayerId(opp.id)}
                     className={`absolute ${seatClass} z-20 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/80 border ${
-                      isOppTurn ? 'border-amber-400 ring-1 ring-amber-400/50' : 'border-white/20'
-                    } shadow-lg backdrop-blur-md pointer-events-auto ${isEliminated || opp.status === 'dropped' ? 'opacity-60 grayscale' : ''}`}
+                      isBeingSpectated
+                        ? 'border-cyan-400 ring-2 ring-cyan-400/60'
+                        : isOppTurn
+                        ? 'border-amber-400 ring-1 ring-amber-400/50'
+                        : 'border-white/20'
+                    } shadow-lg backdrop-blur-md pointer-events-auto ${canClickToSpectate ? 'cursor-pointer hover:scale-105 transition-transform' : ''} ${isEliminated || opp.status === 'dropped' ? 'opacity-60 grayscale' : ''}`}
+                    title={canClickToSpectate ? `Tap to watch ${opp.name}'s cards` : undefined}
                   >
                     <AvatarTimerRing
                       name={opp.name}
@@ -1108,12 +1186,13 @@ export default function GameTable({
                       timeLeft={timeLeft}
                       totalTime={turnTimeoutSec}
                       size={32}
-                      disconnected={isOffline}
+                      disconnected={isOfflineOpp}
                     />
                     <div className="flex flex-col items-start leading-tight pr-1">
                       <div className="text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[85px] flex items-center gap-1">
-                        {isOffline && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
+                        {isOfflineOpp && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
                         <span className="truncate">{opp.name}</span>
+                        {isBeingSpectated && <Eye className="w-3 h-3 text-cyan-300 flex-shrink-0" />}
                       </div>
                       <div className="text-[8.5px] font-bold flex items-center gap-1 whitespace-nowrap">
                         {isEliminated ? (
@@ -1136,14 +1215,17 @@ export default function GameTable({
               return (
                 <div
                   key={opp.id}
-                  className={`absolute ${seatClass} z-20 flex flex-col items-center pointer-events-auto`}
+                  onClick={() => canClickToSpectate && setSpectatePlayerId(opp.id)}
+                  className={`absolute ${seatClass} z-20 flex flex-col items-center pointer-events-auto ${canClickToSpectate ? 'cursor-pointer hover:scale-105 transition-transform' : ''}`}
+                  title={canClickToSpectate ? `Tap to watch ${opp.name}'s cards` : undefined}
                 >
-                  <div className="px-2 py-[1px] rounded-full bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow flex items-center gap-1">
-                    {isOffline && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
+                  <div className={`px-2 py-[1px] rounded-full bg-black/75 border ${isBeingSpectated ? 'border-cyan-400 text-cyan-200' : 'border-white/15 text-slate-100'} text-[10px] sm:text-[11px] font-bold truncate max-w-[82px] sm:max-w-[100px] mb-0.5 shadow flex items-center gap-1`}>
+                    {isOfflineOpp && <span className="w-1.5 h-1.5 rounded-full bg-rose-400 animate-pulse flex-shrink-0" />}
                     <span className="truncate">{opp.name}</span>
+                    {isBeingSpectated && <Eye className="w-3 h-3 text-cyan-300 flex-shrink-0" />}
                   </div>
 
-                  <div className={`rounded-full ${isEliminated || opp.status === 'dropped' ? 'opacity-55 grayscale' : ''}`}>
+                  <div className={`rounded-full ${isBeingSpectated ? 'ring-2 ring-cyan-400' : ''} ${isEliminated || opp.status === 'dropped' ? 'opacity-55 grayscale' : ''}`}>
                     <AvatarTimerRing
                       name={opp.name}
                       isBot={opp.isBot}
@@ -1151,7 +1233,7 @@ export default function GameTable({
                       timeLeft={timeLeft}
                       totalTime={turnTimeoutSec}
                       size={38}
-                      disconnected={isOffline}
+                      disconnected={isOfflineOpp}
                     />
                   </div>
 
@@ -1309,22 +1391,67 @@ export default function GameTable({
       </div>
 
       {/* FLOATING AUTO SET BUTTON (Placed at root z-[45] strictly ABOVE handContainer's transparent top padding so clicks ALWAYS register!) */}
-      <button
-        type="button"
-        onClick={(e) => {
-          e.stopPropagation();
-          handleAutoGroup();
-        }}
-        className={`absolute right-2 sm:right-3 bottom-[154px] sm:bottom-[178px] landscape:bottom-[150px] md:landscape:bottom-[168px] z-[45] flex items-center gap-1.5 px-3 h-9 rounded-xl bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-800 hover:from-emerald-400 hover:to-emerald-700 border-2 border-emerald-200/90 shadow-[0_6px_18px_rgba(16,185,129,0.5)] active:scale-90 transition-all duration-150 cursor-pointer touch-manipulation ${
-          autoSetPressed ? 'scale-90 ring-4 ring-amber-300/80 brightness-125' : ''
-        }`}
-        title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
-      >
-        <Sparkles className={`w-4 h-4 text-amber-300 transition-transform duration-300 ${autoSetPressed ? 'rotate-180 scale-125' : ''}`} />
-        <span className="text-[10px] sm:text-[11px] font-black tracking-tight text-white uppercase drop-shadow">
-          Auto Set
-        </span>
-      </button>
+      {!isHandReadOnly && (
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleAutoGroup();
+          }}
+          className={`absolute right-2 sm:right-3 bottom-[154px] sm:bottom-[178px] landscape:bottom-[150px] md:landscape:bottom-[168px] z-[45] flex items-center gap-1.5 px-3 h-9 rounded-xl bg-gradient-to-b from-emerald-500 via-emerald-600 to-emerald-800 hover:from-emerald-400 hover:to-emerald-700 border-2 border-emerald-200/90 shadow-[0_6px_18px_rgba(16,185,129,0.5)] active:scale-90 transition-all duration-150 cursor-pointer touch-manipulation ${
+            autoSetPressed ? 'scale-90 ring-4 ring-amber-300/80 brightness-125' : ''
+          }`}
+          title="Auto Set: ഓട്ടോമാറ്റിക് ആയി സെറ്റുകൾ ക്രമീകരിക്കുക"
+        >
+          <Sparkles className={`w-4 h-4 text-amber-300 transition-transform duration-300 ${autoSetPressed ? 'rotate-180 scale-125' : ''}`} />
+          <span className="text-[10px] sm:text-[11px] font-black tracking-tight text-white uppercase drop-shadow">
+            Auto Set
+          </span>
+        </button>
+      )}
+
+      {/* LIVE SPECTATOR SWITCHER BAR FOR OUT (ELIMINATED) PLAYERS */}
+      {isSpectator && room?.state === 'playing' && (
+        <div className="relative z-[42] px-2 sm:px-4 pb-1 flex items-center justify-center">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-slate-950/90 border border-cyan-400/60 shadow-xl backdrop-blur-md max-w-full overflow-x-auto [scrollbar-width:none]">
+            <span className="text-[10px] sm:text-[11px] font-black text-amber-300 whitespace-nowrap flex items-center gap-1 pr-1 border-r border-white/15">
+              <Eye className="w-3.5 h-3.5 text-cyan-400" />
+              <span>OUT • "നിന്നെ കൊണ്ടൊന്നും ആവൂല"</span>
+            </span>
+            <button
+              type="button"
+              onClick={() => setSpectatePlayerId(null)}
+              className={`px-2 py-0.5 rounded-full text-[10px] font-black whitespace-nowrap cursor-pointer transition-all ${
+                spectatePlayerId === null
+                  ? 'bg-cyan-500 text-slate-950 shadow'
+                  : 'bg-slate-800 text-slate-300 hover:bg-slate-700'
+              }`}
+              title="ഓരോരുത്തരുടെയും ഊഴം വരുമ്പോൾ അവരുടെ കാർഡ് ഓട്ടോമാറ്റിക് ആയി കാണാം"
+            >
+              🎯 Auto Turn
+            </button>
+            {spectatablePlayers.map(p => {
+              const isViewing = spectatedPlayer?.id === p.id;
+              const isTheirTurn = room.currentTurnPlayerId === p.id;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSpectatePlayerId(p.id)}
+                  className={`px-2 py-0.5 rounded-full text-[10px] font-bold whitespace-nowrap cursor-pointer transition-all flex items-center gap-1 ${
+                    isViewing
+                      ? 'bg-amber-400 text-slate-950 font-black shadow'
+                      : 'bg-slate-800/90 text-slate-200 hover:bg-slate-700'
+                  }`}
+                >
+                  {isTheirTurn && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-ping" />}
+                  <span>{p.name}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* ================================================================
           5. HERO SINGLE-ROW PLAYER HAND (Touch + Mouse 60fps Drag & Drop!)
@@ -1459,109 +1586,141 @@ export default function GameTable({
       </div>
 
       {/* ================================================================
-          6. SLIM & COMPACT BOTTOM CONTROL DOCK BAR
+          6. SLIM & COMPACT BOTTOM CONTROL DOCK BAR (OR SPECTATOR BAR FOR OUT PLAYERS)
          ================================================================ */}
-      <div className="relative z-30 w-full px-2 sm:px-4 py-1 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-2.5">
-        {/* LEFT BUTTONS: Drop & Show */}
-        <div className="flex items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => isDrawPhase && setShowDropConfirmModal(true)}
-            disabled={!isDrawPhase}
-            className={`min-w-[54px] sm:min-w-[72px] h-8 sm:h-9 px-2 rounded-lg border font-bold flex flex-col items-center justify-center leading-none transition-all ${
-              isDrawPhase
-                ? 'bg-gradient-to-b from-[#3d1c2e] to-[#230e19] hover:from-[#4f223b] hover:to-[#2c1120] border-rose-400/50 text-white shadow-md active:scale-95 cursor-pointer'
-                : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
-            }`}
-          >
-            <span className="text-[10px] sm:text-[11px] font-extrabold">Drop</span>
-            <span className="text-[8px] sm:text-[9px] text-amber-300/90 font-bold mt-0.5">{dropPoints}p</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => requestDeclareShow()}
-            disabled={!canShowNow}
-            className={`min-w-[54px] sm:min-w-[72px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
-              handEval.isValidDeclare && isDiscardPhase
-                ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-white text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.75)] animate-pulse cursor-pointer active:scale-95'
-                : canShowNow
-                ? 'bg-gradient-to-b from-[#342138] to-[#1d1020] hover:from-[#462d4b] border-amber-400/40 text-amber-200 cursor-pointer active:scale-95'
-                : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
-            }`}
-          >
-            Show
-          </button>
-        </div>
-
-        {/* CENTER HUB: Compact Points, Lives & YOU Timer Avatar */}
-        <div className="flex items-center gap-2 px-2.5 sm:px-3.5 py-0.5 rounded-xl bg-black/45 border border-white/15 shadow-inner">
-          <div className="flex flex-col items-start leading-tight">
-            <div className="flex items-center gap-1">
-              <span className="text-[10px] sm:text-[11px] font-bold text-slate-300">Points</span>
-              <span
-                className={`text-xs sm:text-sm font-black font-mono ${
-                  handEval.points === 0
-                    ? 'text-emerald-400'
-                    : handEval.points <= 20
-                    ? 'text-amber-300'
-                    : 'text-rose-300'
-                }`}
-              >
-                {handEval.points}
-              </span>
-            </div>
-            <div className="flex items-center gap-1 text-[9px] font-bold">
-              <span className="text-rose-300" title="Remaining Lives">
-                ❤️{me?.lives !== undefined ? me.lives : 5}
-              </span>
-              <span className="text-white/25">•</span>
-              <span className={`${isMyTurn ? 'text-amber-300' : 'text-slate-400'} whitespace-nowrap`}>
-                {isDrawPhase ? 'Draw' : isDiscardPhase ? 'Discard' : 'Wait'}
-              </span>
+      {isSpectator ? (
+        <div className="relative z-30 w-full px-3 sm:px-4 py-1.5 bg-gradient-to-b from-[#1e1026] via-[#13081a] to-[#0a040e] border-t border-cyan-500/30 shadow-[0_-6px_22px_rgba(0,0,0,0.85)] flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded-lg bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-[10px] font-black uppercase flex-shrink-0">
+              👁️ Spectator
+            </span>
+            <div className="text-xs font-bold text-slate-200 truncate">
+              {spectatedPlayer ? (
+                <>
+                  കാണുന്നത്: <span className="text-amber-300 font-black">{spectatedPlayer.name}</span>
+                  <span className="text-slate-400 ml-1.5 text-[10px]">
+                    ({handEval.points} pts{room?.currentTurnPlayerId === spectatedPlayer.id ? ' • Active Turn' : ''})
+                  </span>
+                </>
+              ) : (
+                <span>കളി നിരീക്ഷിക്കുന്നു...</span>
+              )}
             </div>
           </div>
 
-          <AvatarTimerRing
-            name="YOU"
-            isMe={true}
-            isActive={isMyTurn && room?.state === 'playing'}
-            timeLeft={timeLeft}
-            totalTime={turnTimeoutSec}
-            size={36}
-          />
-        </div>
-
-        {/* RIGHT BUTTONS: Group & Discard */}
-        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => handleGroupSelected()}
-            disabled={selectedCardIds.length === 0}
-            className={`min-w-[56px] sm:min-w-[76px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition-all ${
-              selectedCardIds.length > 0
-                ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-200 text-white shadow-[0_0_12px_rgba(16,185,129,0.55)] cursor-pointer active:scale-95'
-                : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
-            }`}
+            onClick={handleExitMatch}
+            className="px-3.5 h-8 sm:h-9 rounded-lg bg-gradient-to-r from-rose-600 to-red-500 hover:from-rose-500 hover:to-red-400 border border-rose-300/60 text-white font-black text-xs shadow-lg active:scale-95 transition-all flex items-center gap-1.5 flex-shrink-0 cursor-pointer"
           >
-            <Layers className="w-3 h-3 hidden sm:inline" />
-            <span>{selectedCardIds.length > 0 ? `Group (${selectedCardIds.length})` : 'Group'}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => handleDiscard()}
-            disabled={!canDiscardNow}
-            className={`min-w-[58px] sm:min-w-[78px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
-              canDiscardNow
-                ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 hover:from-amber-300 border-amber-100 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.65)] cursor-pointer active:scale-95'
-                : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
-            }`}
-          >
-            Discard
+            <LogOut className="w-3.5 h-3.5" />
+            <span>Exit (പുറത്തുപോകുക)</span>
           </button>
         </div>
-      </div>
+      ) : (
+        <div className="relative z-30 w-full px-2 sm:px-4 py-1 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-1.5 sm:gap-2.5">
+          {/* LEFT BUTTONS: Anytime Drop (First / Middle) & Show */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => canDropNow && setShowDropConfirmModal(true)}
+              disabled={!canDropNow}
+              className={`min-w-[60px] sm:min-w-[78px] h-8 sm:h-9 px-2 rounded-lg border font-bold flex flex-col items-center justify-center leading-none transition-all ${
+                canDropNow
+                  ? 'bg-gradient-to-b from-[#3d1c2e] to-[#230e19] hover:from-[#4f223b] hover:to-[#2c1120] border-rose-400/50 text-white shadow-md active:scale-95 cursor-pointer'
+                  : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
+              }`}
+              title={`${dropLabel} (${dropPoints} pts) — നിങ്ങളുടെ ഊഴത്തിന് മുമ്പും ഡ്രോപ്പ് ചെയ്യാം`}
+            >
+              <span className="text-[9.5px] sm:text-[10.5px] font-extrabold whitespace-nowrap">{dropShortLabel}</span>
+              <span className="text-[8px] sm:text-[9px] text-amber-300/90 font-bold mt-0.5">{dropPoints}p</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => requestDeclareShow()}
+              disabled={!canShowNow}
+              className={`min-w-[54px] sm:min-w-[72px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
+                handEval.isValidDeclare && isDiscardPhase
+                  ? 'bg-gradient-to-b from-amber-300 via-amber-400 to-amber-600 border-white text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.75)] animate-pulse cursor-pointer active:scale-95'
+                  : canShowNow
+                  ? 'bg-gradient-to-b from-[#342138] to-[#1d1020] hover:from-[#462d4b] border-amber-400/40 text-amber-200 cursor-pointer active:scale-95'
+                  : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
+              }`}
+            >
+              Show
+            </button>
+          </div>
+
+          {/* CENTER HUB: Compact Points, Lives & YOU Timer Avatar */}
+          <div className="flex items-center gap-2 px-2.5 sm:px-3.5 py-0.5 rounded-xl bg-black/45 border border-white/15 shadow-inner">
+            <div className="flex flex-col items-start leading-tight">
+              <div className="flex items-center gap-1">
+                <span className="text-[10px] sm:text-[11px] font-bold text-slate-300">Points</span>
+                <span
+                  className={`text-xs sm:text-sm font-black font-mono ${
+                    handEval.points === 0
+                      ? 'text-emerald-400'
+                      : handEval.points <= 20
+                      ? 'text-amber-300'
+                      : 'text-rose-300'
+                  }`}
+                >
+                  {handEval.points}
+                </span>
+              </div>
+              <div className="flex items-center gap-1 text-[9px] font-bold">
+                <span className="text-rose-300" title="Remaining Lives">
+                  ❤️{me?.lives !== undefined ? me.lives : 5}
+                </span>
+                <span className="text-white/25">•</span>
+                <span className={`${isMyTurn ? 'text-amber-300' : 'text-slate-400'} whitespace-nowrap`}>
+                  {me?.status === 'dropped' ? 'Dropped' : isDrawPhase ? 'Draw' : isDiscardPhase ? 'Discard' : 'Wait'}
+                </span>
+              </div>
+            </div>
+
+            <AvatarTimerRing
+              name="YOU"
+              isMe={true}
+              isActive={isMyTurn && room?.state === 'playing'}
+              timeLeft={timeLeft}
+              totalTime={turnTimeoutSec}
+              size={36}
+            />
+          </div>
+
+          {/* RIGHT BUTTONS: Group & Discard */}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleGroupSelected()}
+              disabled={selectedCardIds.length === 0 || isHandReadOnly}
+              className={`min-w-[56px] sm:min-w-[76px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center gap-1 transition-all ${
+                selectedCardIds.length > 0 && !isHandReadOnly
+                  ? 'bg-gradient-to-b from-emerald-500 to-emerald-700 hover:from-emerald-400 hover:to-emerald-600 border-emerald-200 text-white shadow-[0_0_12px_rgba(16,185,129,0.55)] cursor-pointer active:scale-95'
+                  : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
+              }`}
+            >
+              <Layers className="w-3 h-3 hidden sm:inline" />
+              <span>{selectedCardIds.length > 0 ? `Group (${selectedCardIds.length})` : 'Group'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleDiscard()}
+              disabled={!canDiscardNow}
+              className={`min-w-[58px] sm:min-w-[78px] h-8 sm:h-9 px-2 sm:px-3 rounded-lg border font-extrabold text-[11px] sm:text-xs flex items-center justify-center transition-all ${
+                canDiscardNow
+                  ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 hover:from-amber-300 border-amber-100 text-slate-950 shadow-[0_0_14px_rgba(251,191,36,0.65)] cursor-pointer active:scale-95'
+                  : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/45 cursor-not-allowed'
+              }`}
+            >
+              Discard
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* ================================================================
           7. GPU-ACCELERATED FLOATING DRAG GHOST LAYER (60fps Zero Lag!)
@@ -1716,10 +1875,15 @@ export default function GameTable({
               <AlertTriangle className="w-6 h-6" />
             </div>
             <div>
-              <h3 className="text-base font-black text-white">ഈ റൗണ്ട് ഡ്രോപ്പ് ചെയ്യണോ?</h3>
+              <h3 className="text-base font-black text-white">{dropLabel} ചെയ്യണോ?</h3>
               <p className="text-xs text-slate-300 mt-1">
-                ഡ്രോപ്പ് ചെയ്താൽ <span className="text-amber-300 font-black">{dropPoints} പോയിന്റ്</span> ലഭിക്കും.
+                {dropLabel} ചെയ്താൽ <span className="text-amber-300 font-black">{dropPoints} പോയിന്റ്</span> ലഭിക്കും.
               </p>
+              {!isMyTurn && (
+                <p className="text-[11px] text-emerald-300 mt-1">
+                  നിങ്ങളുടെ ഊഴം വരുന്നതിന് മുമ്പും ഇപ്പോൾ തന്നെ ഡ്രോപ്പ് ചെയ്യാം.
+                </p>
+              )}
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button
@@ -1738,7 +1902,7 @@ export default function GameTable({
                 }}
                 className="py-2.5 rounded-xl bg-gradient-to-r from-rose-600 to-red-500 text-white font-black text-xs shadow-lg cursor-pointer active:scale-95"
               >
-                Drop ({dropPoints}p)
+                {dropShortLabel} ({dropPoints}p)
               </button>
             </div>
           </div>
@@ -1771,32 +1935,6 @@ export default function GameTable({
         <div className="fixed top-12 left-1/2 -translate-x-1/2 z-50 bg-gradient-to-r from-amber-500 via-yellow-400 to-amber-500 text-slate-950 px-5 py-2 rounded-2xl shadow-2xl font-black text-xs sm:text-sm flex items-center gap-2 border-2 border-white animate-bounce">
           <Sparkles className="w-5 h-5 text-slate-950" />
           <span>🎉 രഹസ്യ ജോക്കർ വെളിപ്പെട്ടു! Joker Revealed!</span>
-        </div>
-      )}
-
-      {me?.status === 'eliminated' && room?.state === 'playing' && (
-        <div className="absolute inset-x-0 bottom-20 z-40 px-4 flex justify-center pointer-events-none">
-          <div className="bg-gradient-to-r from-rose-950/95 via-red-950/95 to-rose-950/95 border-2 border-rose-500 text-rose-100 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center justify-between gap-4 max-w-md w-full pointer-events-auto backdrop-blur-md">
-            <div>
-              <div className="text-base sm:text-lg font-black text-amber-300 tracking-tight drop-shadow">
-                😂 "നിന്നെ കൊണ്ടൊന്നും ആവൂല" 💀
-              </div>
-              <div className="font-bold text-xs flex items-center gap-1.5 text-rose-300 mt-0.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                <span>നിങ്ങൾ OUT ആയി! (Eliminated)</span>
-              </div>
-              <p className="text-[10px] text-rose-200/80 mt-0.5">
-                സ്കോർ മാക്സിമം ({room?.settings?.maxPoints || 80} pts) എത്തിയതിനാൽ അടുത്ത റൗണ്ടുകളിൽ പങ്കെടുക്കാൻ സാധിക്കില്ല.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onLeaveRoom}
-              className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-bold text-xs shadow-lg flex-shrink-0 cursor-pointer"
-            >
-              Exit
-            </button>
-          </div>
         </div>
       )}
 
@@ -2137,24 +2275,24 @@ export default function GameTable({
                 Scoreboard
               </button>
 
-              {room.state !== 'match_ended' && me?.isHost && (
-                me?.status === 'eliminated' ? (
-                  <button
-                    type="button"
-                    onClick={onLeaveRoom}
-                    className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
-                  >
-                    പുറത്തുപോകുക (Exit)
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={onNextRound}
-                    className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg cursor-pointer"
-                  >
-                    Next Round (അടുത്ത റൗണ്ട്)
-                  </button>
-                )
+              {room.state !== 'match_ended' && me?.isHost && me?.status !== 'eliminated' && (
+                <button
+                  type="button"
+                  onClick={onNextRound}
+                  className="flex-1 py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 text-white text-xs font-black shadow-lg cursor-pointer"
+                >
+                  Next Round (അടുത്ത റൗണ്ട്)
+                </button>
+              )}
+
+              {room.state !== 'match_ended' && me?.status === 'eliminated' && (
+                <button
+                  type="button"
+                  onClick={onLeaveRoom}
+                  className="flex-1 py-2.5 rounded-xl bg-rose-700 hover:bg-rose-600 text-white text-xs font-black shadow-lg cursor-pointer"
+                >
+                  പുറത്തുപോകുക (Exit)
+                </button>
               )}
 
               {room.state === 'match_ended' && (
@@ -2163,7 +2301,7 @@ export default function GameTable({
                   onClick={onLeaveRoom}
                   className="flex-1 py-2.5 rounded-xl bg-rose-800 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer"
                 >
-                  Close Room
+                  Home (തിരികെ പോകുക)
                 </button>
               )}
             </div>

@@ -34,6 +34,7 @@ export default function RoomLobby({
 
   const me = room?.players?.find(p => p.id === playerId);
   const isHost = me?.isHost;
+  const isKazhutha = room?.gameType === 'kazhutha';
 
   useEffect(() => {
     if (me?.name) setTempName(me.name);
@@ -76,15 +77,21 @@ export default function RoomLobby({
     <div className="flex-1 flex flex-col max-w-xl mx-auto w-full p-4 overflow-y-auto">
       {/* Title Header */}
       <div className="text-center my-2">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-900/50 border border-emerald-500/40 text-emerald-300 text-xs font-semibold uppercase tracking-wider mb-1">
+        <div className={`inline-flex items-center gap-2 px-3 py-1 rounded-full border text-xs font-semibold uppercase tracking-wider mb-1 ${
+          isKazhutha
+            ? 'bg-amber-900/50 border-amber-500/40 text-amber-300'
+            : 'bg-emerald-900/50 border-emerald-500/40 text-emerald-300'
+        }`}>
           <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-          Rummy - Mullayi Palam
+          {isKazhutha ? '🫏 Kazhutha Kali - Mullayi Palam' : 'Rummy - Mullayi Palam'}
         </div>
         <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-amber-400">
-          റമ്മി - മുള്ളായി പാലം
+          {isKazhutha ? 'കഴുത കളി - മുള്ളായി പാലം' : 'റമ്മി - മുള്ളായി പാലം'}
         </h1>
         <p className="text-xs text-slate-300 mt-0.5">
-          13 Cards Indian Rummy • Multiplayer & Local Hotspot
+          {isKazhutha
+            ? 'Kerala Donkey Card Game • Multiplayer & Local Hotspot'
+            : '13 Cards Indian Rummy • Multiplayer & Local Hotspot'}
         </p>
       </div>
 
@@ -129,64 +136,95 @@ export default function RoomLobby({
       <div className="mt-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800 text-xs">
         <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-800 text-slate-300 font-semibold">
           <span className="flex items-center gap-1.5 text-amber-300">
-            <Settings className="w-3.5 h-3.5" /> Room Game Rules
+            <Settings className="w-3.5 h-3.5" /> {isKazhutha ? 'Kazhutha Kali Rules' : 'Room Game Rules'}
           </span>
           <span className="text-slate-400 text-[11px]">
-            {room?.settings?.maxPoints === 0 ? 'Single Match (1 Round)' : `Pool Match (${room?.settings?.maxPoints} pts)`}
+            {isKazhutha
+              ? `${room?.settings?.deckCount || 1} Deck • Max ${room?.settings?.maxPlayers || 4} Players`
+              : room?.settings?.maxPoints === 0
+              ? 'Single Match (1 Round)'
+              : `Pool Match (${room?.settings?.maxPoints} pts)`}
           </span>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-slate-300">
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">Joker Visibility</div>
-            <div className="font-bold flex items-center gap-1 mt-0.5">
-              {room?.settings?.jokerMode === 'blind' ? (
-                <>
-                  <EyeOff className="w-3.5 h-3.5 text-indigo-400" />
-                  <span className="text-indigo-300">Blind Joker (രഹസ്യം)</span>
-                </>
-              ) : (
-                <>
-                  <Eye className="w-3.5 h-3.5 text-emerald-400" />
-                  <span className="text-emerald-300">Open Joker (തുറന്നത്)</span>
-                </>
-              )}
+
+        {isKazhutha ? (
+          <>
+            <div className="grid grid-cols-3 gap-2 text-slate-300">
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Decks (കാർഡ്)</div>
+                <div className="font-bold text-teal-300 mt-0.5">
+                  {room?.settings?.deckCount || 1} Deck ({(room?.settings?.deckCount || 1) * 52})
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Turn Timer</div>
+                <div className="font-bold text-amber-300 mt-0.5">⏱️ {room?.settings?.turnTimeout || 25}s</div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">AI Bot Level</div>
+                <div className="font-bold text-indigo-300 mt-0.5 uppercase">🤖 {room?.settings?.botDifficulty || 'medium'}</div>
+              </div>
             </div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">First / Middle Drop</div>
-            <div className="font-bold text-amber-300 mt-0.5">
-              {room?.settings?.firstDrop} / {room?.settings?.middleDrop} pts
+            <div className="mt-2 text-[11px] text-amber-200 bg-amber-950/40 border border-amber-800/40 p-2 rounded-xl">
+              🫏 <b>നിയമം:</b> ♠ A ഉള്ളയാൾ കളി തുടങ്ങും. ഒരേ സ്യൂട്ട് ഇല്ലെങ്കിൽ ഏത് കാർഡ് ഇട്ടും <b>വെട്ടാം (Vettu)</b> — അപ്പോൾ ഏറ്റവും വലിയ കാർഡ് ഇട്ടയാൾ എല്ലാം എടുക്കണം. കയ്യിലെ കാർഡുകൾ ആദ്യം തീർത്ത് രക്ഷപ്പെടൂ!
             </div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">Elimination Max</div>
-            <div className="font-bold text-rose-300 mt-0.5">
-              {room?.settings?.maxPoints > 0 ? `${room?.settings?.maxPoints} pts` : 'No Pool (1 Game)'}
+          </>
+        ) : (
+          <>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 text-slate-300">
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Joker Visibility</div>
+                <div className="font-bold flex items-center gap-1 mt-0.5">
+                  {room?.settings?.jokerMode === 'blind' ? (
+                    <>
+                      <EyeOff className="w-3.5 h-3.5 text-indigo-400" />
+                      <span className="text-indigo-300">Blind Joker (രഹസ്യം)</span>
+                    </>
+                  ) : (
+                    <>
+                      <Eye className="w-3.5 h-3.5 text-emerald-400" />
+                      <span className="text-emerald-300">Open Joker (തുറന്നത്)</span>
+                    </>
+                  )}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">First / Middle Drop</div>
+                <div className="font-bold text-amber-300 mt-0.5">
+                  {room?.settings?.firstDrop} / {room?.settings?.middleDrop} pts
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Elimination Max</div>
+                <div className="font-bold text-rose-300 mt-0.5">
+                  {room?.settings?.maxPoints > 0 ? `${room?.settings?.maxPoints} pts` : 'No Pool (1 Game)'}
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Decks (കാർഡുകൾ)</div>
+                <div className="font-bold text-teal-300 mt-0.5">
+                  {room?.settings?.deckCount || 2} Decks ({(room?.settings?.deckCount || 2) * 53} cards)
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Turn Timer (സമയം)</div>
+                <div className="font-bold text-amber-300 mt-0.5 flex items-center gap-1">
+                  <span>⏱️ {room?.settings?.turnTimeout || 30}s</span>
+                </div>
+              </div>
+              <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
+                <div className="text-slate-400 text-[10px]">Lives (ലൈഫുകൾ)</div>
+                <div className="font-bold text-rose-300 mt-0.5 flex items-center gap-1">
+                  <span>❤️ {room?.settings?.maxLives || 5} Lives</span>
+                </div>
+              </div>
             </div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">Decks (കാർഡുകൾ)</div>
-            <div className="font-bold text-teal-300 mt-0.5">
-              {room?.settings?.deckCount || 2} Decks ({(room?.settings?.deckCount || 2) * 53} cards)
-            </div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">Turn Timer (സമയം)</div>
-            <div className="font-bold text-amber-300 mt-0.5 flex items-center gap-1">
-              <span>⏱️ {room?.settings?.turnTimeout || 30}s</span>
-            </div>
-          </div>
-          <div className="p-2 rounded-xl bg-slate-800/50 border border-slate-700/40">
-            <div className="text-slate-400 text-[10px]">Lives (ലൈഫുകൾ)</div>
-            <div className="font-bold text-rose-300 mt-0.5 flex items-center gap-1">
-              <span>❤️ {room?.settings?.maxLives || 5} Lives</span>
-            </div>
-          </div>
-        </div>
-        {room?.settings?.jokerMode === 'blind' && (
-          <div className="mt-2 text-[11px] text-indigo-300 bg-indigo-950/40 border border-indigo-800/40 p-2 rounded-xl">
-            💡 <b>Blind Joker നിയമം:</b> Joker കാണാൻ player pure sequence ഉണ്ടാക്കി, വലിച്ചതിന് ശേഷം ഒരു കാർഡ് ഒഴിവാക്കി കയ്യിൽ കൃത്യം 13 കാർഡ് ആകുമ്പോൾ മാത്രം Joker reveal ആകും!
-          </div>
+            {room?.settings?.jokerMode === 'blind' && (
+              <div className="mt-2 text-[11px] text-indigo-300 bg-indigo-950/40 border border-indigo-800/40 p-2 rounded-xl">
+                💡 <b>Blind Joker നിയമം:</b> Joker കാണാൻ player pure sequence ഉണ്ടാക്കി, വലിച്ചതിന് ശേഷം ഒരു കാർഡ് ഒഴിവാക്കി കയ്യിൽ കൃത്യം 13 കാർഡ് ആകുമ്പോൾ മാത്രം Joker reveal ആകും!
+              </div>
+            )}
+          </>
         )}
       </div>
 
