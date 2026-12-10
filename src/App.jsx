@@ -221,7 +221,6 @@ export default function App() {
 
     const onVisibilityChange = () => {
       if (document.visibilityState === 'visible') {
-        checkAndAutoUpdate();
         if (!socket.connected) {
           socket.connect();
         } else {

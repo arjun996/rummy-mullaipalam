@@ -1,5 +1,5 @@
 // Service Worker for Rummy & Kazhutha - Mullayi Palam (Network-First for instant auto-updates!)
-const CACHE_NAME = 'mullayi-rummy-v3';
+const CACHE_NAME = 'mullayi-rummy-v4';
 const OFFLINE_ASSETS = [
   '/',
   '/index.html',
