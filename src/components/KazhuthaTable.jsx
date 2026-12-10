@@ -307,28 +307,28 @@ export default function KazhuthaTable({
   const activeTurnPlayer = room?.players?.find(p => p.id === room?.currentTurnPlayerId);
 
   return (
-    <div className="flex-1 flex flex-col h-full w-full casino-room-bg overflow-hidden select-none relative text-white">
-      {/* 1. TOP FLOATING CONTROLS */}
+    <div className="flex-1 flex flex-col h-full w-full kazhutha-room-bg overflow-hidden select-none relative text-white">
+      {/* 1. TOP FLOATING CONTROLS (Emerald & Antique Gold Kazhutha Theme) */}
       <div className="absolute top-0 inset-x-0 px-2.5 sm:px-4 py-1.5 flex items-center justify-between z-30 pointer-events-none">
         <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
           <button
             type="button"
             onClick={onLeaveRoom}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#5c1125]/90 hover:bg-[#7a1731] border border-rose-300/35 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-950/90 hover:bg-teal-900 border border-teal-400/40 flex items-center justify-center shadow-lg active:scale-95 transition-all cursor-pointer"
             title="Quit / Back to Home"
           >
-            <ArrowLeft className="w-4 h-4 text-white" />
+            <ArrowLeft className="w-4 h-4 text-teal-100" />
           </button>
 
-          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-black/60 border border-amber-400/40 backdrop-blur-md shadow-md">
+          <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-teal-950/85 border border-amber-400/50 backdrop-blur-md shadow-md">
             <span className="text-xs">🫏</span>
             <span className="font-mono font-black text-amber-300 text-xs">{room?.code}</span>
-            <span className="text-white/30">•</span>
-            <span className="text-[11px] font-bold text-slate-200">R{room?.roundNumber || 1}</span>
+            <span className="text-teal-300/40">•</span>
+            <span className="text-[11px] font-bold text-teal-100">R{room?.roundNumber || 1}</span>
           </div>
 
           {isOffline && (
-            <span className="inline-flex items-center px-2 py-1 rounded-xl bg-black/55 border border-amber-400/40 text-[10px] font-black text-amber-300 uppercase backdrop-blur-md">
+            <span className="inline-flex items-center px-2 py-1 rounded-xl bg-teal-950/80 border border-teal-400/40 text-[10px] font-black text-teal-200 uppercase backdrop-blur-md">
               🤖 {room?.settings?.botDifficulty || 'medium'}
             </span>
           )}
@@ -339,7 +339,7 @@ export default function KazhuthaTable({
             <button
               type="button"
               onClick={onTogglePause}
-              className="h-8 sm:h-9 px-2.5 rounded-xl bg-amber-500/90 hover:bg-amber-400 border border-amber-200 flex items-center gap-1 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all cursor-pointer"
+              className="h-8 sm:h-9 px-2.5 rounded-xl bg-amber-500/95 hover:bg-amber-400 border border-amber-200 flex items-center gap-1 text-slate-950 font-black text-xs shadow-lg active:scale-95 transition-all cursor-pointer"
             >
               {isPaused ? <Play className="w-3.5 h-3.5 fill-current" /> : <Pause className="w-3.5 h-3.5 fill-current" />}
               <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
@@ -348,7 +348,7 @@ export default function KazhuthaTable({
           <button
             type="button"
             onClick={toggleFullscreen}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center justify-center text-amber-300 shadow-lg active:scale-95 cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-950/85 hover:bg-teal-900 border border-teal-400/35 flex items-center justify-center text-amber-300 shadow-lg active:scale-95 cursor-pointer"
             title="Fullscreen / Landscape"
           >
             <Smartphone className="w-4 h-4 rotate-90" />
@@ -356,14 +356,14 @@ export default function KazhuthaTable({
           <button
             type="button"
             onClick={onToggleSound}
-            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-black/55 hover:bg-black/75 border border-white/15 flex items-center justify-center shadow-lg active:scale-95 cursor-pointer"
+            className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-teal-950/85 hover:bg-teal-900 border border-teal-400/35 flex items-center justify-center shadow-lg active:scale-95 cursor-pointer"
           >
             {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-400" />}
           </button>
           <button
             type="button"
             onClick={() => setShowTallyModal(true)}
-            className="h-8 sm:h-9 px-2.5 rounded-xl bg-[#5c1125]/90 hover:bg-[#7a1731] border border-amber-400/50 flex items-center gap-1 text-amber-300 font-bold text-xs shadow-lg active:scale-95 cursor-pointer"
+            className="h-8 sm:h-9 px-2.5 rounded-xl bg-teal-950/90 hover:bg-teal-900 border border-amber-400/55 flex items-center gap-1 text-amber-300 font-bold text-xs shadow-lg active:scale-95 cursor-pointer"
           >
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
             <span className="hidden sm:inline">🫏 Tally</span>
@@ -371,28 +371,17 @@ export default function KazhuthaTable({
         </div>
       </div>
 
-      {/* FLASH EVENT BANNER (VETTU / CLEARED) */}
-      {room?.lastEventBanner && room?.state === 'playing' && (
-        <div className="absolute top-11 left-1/2 -translate-x-1/2 z-40 pointer-events-none">
-          <div
-            className={`px-3.5 py-1 rounded-full border-2 text-[11px] sm:text-xs font-black shadow-2xl backdrop-blur-md whitespace-nowrap ${
-              room.lastEventBanner.type === 'vettu'
-                ? 'bg-rose-950/95 border-rose-400 text-amber-300 animate-bounce'
-                : 'bg-emerald-950/95 border-emerald-400 text-emerald-200'
-            }`}
-          >
-            {room.lastEventBanner.text}
-          </div>
-        </div>
-      )}
+      {/* 2. CENTER ROYAL EMERALD & TEAKWOOD CLUB TABLE (Completely Distinct from Rummy!) */}
+      <div className="flex-1 relative flex items-center justify-center px-7 sm:px-14 pt-11 sm:pt-12 pb-1 min-h-0">
+        <div className="relative w-full max-w-[780px] h-full max-h-[250px] sm:max-h-[320px] landscape:max-h-[215px] md:landscape:max-h-[285px] rounded-[34px] sm:rounded-[48px] kazhutha-table-rim p-[6px] sm:p-[8px] flex items-center justify-center">
+          <div className="w-full h-full rounded-[28px] sm:rounded-[40px] kazhutha-felt-surface relative flex flex-col items-center justify-center">
+            {/* Subtle Antique Brass Inner Inlay Frame & Center Watermark */}
+            <div className="absolute inset-2.5 sm:inset-4 rounded-[22px] sm:rounded-[32px] border border-amber-300/25 pointer-events-none" />
+            <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06] text-7xl sm:text-8xl select-none">
+              🫏
+            </div>
 
-      {/* 2. CENTER CRIMSON OVAL TABLE */}
-      <div className="flex-1 relative flex items-center justify-center px-7 sm:px-14 pt-11 sm:pt-12 pb-2 min-h-0">
-        <div className="relative w-full max-w-[780px] h-full max-h-[260px] sm:max-h-[330px] landscape:max-h-[225px] md:landscape:max-h-[295px] rounded-[999px] crimson-oval-rim p-[6px] sm:p-[8px] flex items-center justify-center">
-          <div className="w-full h-full rounded-[999px] crimson-felt-surface relative flex flex-col items-center justify-center">
-            <div className="absolute inset-3 sm:inset-5 rounded-[999px] border border-amber-300/15 pointer-events-none" />
-
-            {/* OPPONENTS AROUND RIM */}
+            {/* OPPONENTS AROUND CLUB TABLE RIM */}
             {opponents.map((opp, idx) => {
               const isOppTurn = room?.currentTurnPlayerId === opp.id && room?.state === 'playing';
               const isEscaped = opp.status === 'escaped';
@@ -403,9 +392,9 @@ export default function KazhuthaTable({
                 return (
                   <div
                     key={opp.id}
-                    className={`absolute ${seatClass} z-20 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-black/80 border ${
-                      isOppTurn ? 'border-amber-400 ring-1 ring-amber-400/50' : isEscaped ? 'border-emerald-400/60' : 'border-white/20'
-                    } shadow-lg backdrop-blur-md ${isEscaped ? 'opacity-80' : ''}`}
+                    className={`absolute ${seatClass} z-20 flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-[#041d1c]/95 border ${
+                      isOppTurn ? 'border-amber-400 ring-1 ring-amber-400/60' : isEscaped ? 'border-emerald-400/70' : 'border-teal-400/35'
+                    } shadow-lg backdrop-blur-md ${isEscaped ? 'opacity-85' : ''}`}
                   >
                     <AvatarTimerRing
                       name={opp.name}
@@ -417,7 +406,7 @@ export default function KazhuthaTable({
                       disconnected={isOfflineOpp}
                     />
                     <div className="flex flex-col items-start leading-tight pr-1">
-                      <div className="text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[88px]">
+                      <div className="text-[10px] sm:text-[11px] font-bold text-teal-50 truncate max-w-[88px]">
                         {opp.name}
                       </div>
                       <div className="text-[8.5px] font-bold flex items-center gap-1 whitespace-nowrap">
@@ -428,7 +417,7 @@ export default function KazhuthaTable({
                             <span className="text-amber-300 font-black">🃏 {opp.handCount ?? opp.hand?.length ?? 0}</span>
                             {(opp.kazhuthaCount || 0) > 0 && (
                               <>
-                                <span className="text-white/30">•</span>
+                                <span className="text-teal-300/40">•</span>
                                 <span className="text-rose-300">🫏{opp.kazhuthaCount}</span>
                               </>
                             )}
@@ -445,7 +434,7 @@ export default function KazhuthaTable({
                   key={opp.id}
                   className={`absolute ${seatClass} z-20 flex flex-col items-center`}
                 >
-                  <div className="px-2 py-[1px] rounded-full bg-black/75 border border-white/15 text-[10px] sm:text-[11px] font-bold text-slate-100 truncate max-w-[85px] mb-0.5 shadow">
+                  <div className="px-2 py-[1px] rounded-full bg-[#041d1c]/90 border border-teal-400/35 text-[10px] sm:text-[11px] font-bold text-teal-50 truncate max-w-[85px] mb-0.5 shadow">
                     {opp.name}
                   </div>
                   <AvatarTimerRing
@@ -457,7 +446,7 @@ export default function KazhuthaTable({
                     size={38}
                     disconnected={isOfflineOpp}
                   />
-                  <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-black/80 border border-amber-500/30 text-[8.5px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
+                  <div className="mt-0.5 px-1.5 py-[1px] rounded-full bg-[#041d1c]/90 border border-amber-400/40 text-[8.5px] font-bold flex items-center gap-1 shadow whitespace-nowrap">
                     {isEscaped ? (
                       <span className="text-emerald-300 font-black">🎉 #{opp.escapeRank || 1}</span>
                     ) : (
@@ -471,28 +460,43 @@ export default function KazhuthaTable({
               );
             })}
 
-            {/* TOP STATUS PILL ON FELT: LEAD SUIT & CLEARED COUNT */}
-            <div className="absolute top-2.5 left-1/2 -translate-x-1/2 z-10 flex items-center gap-2">
+            {/* TOP-LEFT LEAD SUIT BADGE (Zero overlap with center banner!) */}
+            <div className="absolute top-2.5 left-4 z-10">
               {leadMeta ? (
                 <span className={`px-2.5 py-0.5 rounded-full border text-[10px] sm:text-xs font-black flex items-center gap-1 shadow-md ${leadMeta.bg}`}>
                   <span className={`text-sm leading-none ${leadMeta.color}`}>{leadMeta.symbol}</span>
-                  <span className="text-white">Lead: {leadMeta.name}</span>
+                  <span className="text-white">{leadMeta.name}</span>
                 </span>
               ) : (
-                <span className="px-2.5 py-0.5 rounded-full bg-black/50 border border-amber-400/40 text-amber-200 text-[10px] font-bold shadow">
-                  {room?.isFirstTrickOfRound
-                    ? '♠ A (Spade Ace) തുടങ്ങുക!'
-                    : activeTurnPlayer
-                    ? `${activeTurnPlayer.name} പുതിയ കാർഡ് ഇടുന്നു...`
-                    : 'കഴുത കളി'}
-                </span>
-              )}
-              {(room?.discardedCount || 0) > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-black/45 border border-white/15 text-[9.5px] font-bold text-slate-300">
-                  തള്ളിയത്: {room.discardedCount}
+                <span className="px-2.5 py-0.5 rounded-full bg-black/45 border border-amber-400/45 text-amber-200 text-[10px] font-bold shadow">
+                  {room?.isFirstTrickOfRound ? '♠ A തുടങ്ങുക' : 'പുതിയ കളി'}
                 </span>
               )}
             </div>
+
+            {/* TOP-RIGHT CLEARED COUNT BADGE */}
+            {(room?.discardedCount || 0) > 0 && (
+              <div className="absolute top-2.5 right-4 z-10">
+                <span className="px-2.5 py-0.5 rounded-full bg-black/45 border border-teal-300/30 text-[10px] font-bold text-teal-100 shadow">
+                  തള്ളിയത്: {room.discardedCount}
+                </span>
+              </div>
+            )}
+
+            {/* CLEAN CENTER-TOP FLASH EVENT BANNER (VETTU / CLEARED — never overlaps Lead Suit!) */}
+            {room?.lastEventBanner && room?.state === 'playing' && (
+              <div className="absolute top-2 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+                <div
+                  className={`px-3 py-0.5 rounded-full border-2 text-[10px] sm:text-xs font-black shadow-2xl backdrop-blur-md whitespace-nowrap ${
+                    room.lastEventBanner.type === 'vettu'
+                      ? 'bg-rose-950/95 border-rose-400 text-amber-300 animate-bounce'
+                      : 'bg-teal-950/95 border-amber-400/80 text-amber-200'
+                  }`}
+                >
+                  {room.lastEventBanner.text}
+                </div>
+              </div>
+            )}
 
             {/* CENTER TRICK CARDS */}
             <div className="flex items-center justify-center gap-2 sm:gap-3.5 z-10 px-4">
@@ -508,9 +512,9 @@ export default function KazhuthaTable({
                       <div
                         className={`rounded-lg transition-transform ${
                           isCutCard
-                            ? 'ring-3 ring-rose-400 shadow-[0_0_20px_rgba(244,63,94,0.85)] -rotate-3 scale-105'
+                            ? 'ring-3 ring-rose-400 shadow-[0_0_22px_rgba(244,63,94,0.9)] -rotate-3 scale-105'
                             : isHighest
-                            ? 'ring-3 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.7)]'
+                            ? 'ring-3 ring-amber-300 shadow-[0_0_16px_rgba(251,191,36,0.75)]'
                             : ''
                         }`}
                       >
@@ -522,7 +526,7 @@ export default function KazhuthaTable({
                             ? 'bg-rose-600 text-white'
                             : isHighest
                             ? 'bg-amber-400 text-slate-950'
-                            : 'bg-black/75 text-slate-200'
+                            : 'bg-[#041d1c]/85 text-teal-100'
                         }`}
                       >
                         {isCutCard ? `💥 ${play.playerName}` : play.playerName}
@@ -531,9 +535,9 @@ export default function KazhuthaTable({
                   );
                 })
               ) : (
-                <div className="px-4 py-3 rounded-2xl border-2 border-dashed border-white/20 bg-black/20 text-center">
-                  <div className="text-lg leading-none mb-1">🫏</div>
-                  <div className="text-[10px] sm:text-xs font-bold text-rose-100/80">
+                <div className="px-4 py-2.5 rounded-2xl border-2 border-dashed border-amber-300/30 bg-black/20 text-center">
+                  <div className="text-base leading-none mb-1">🫏</div>
+                  <div className="text-[10px] sm:text-xs font-bold text-teal-100/90">
                     {isMyTurn
                       ? room?.isFirstTrickOfRound
                         ? 'നിങ്ങളുടെ കയ്യിൽ ♠ A ഉണ്ട്! അത് ഇട്ട് കളി തുടങ്ങുക'
@@ -544,59 +548,54 @@ export default function KazhuthaTable({
               )}
             </div>
 
-            {/* DYNAMIC ROTATING TURN POINTER ARROW */}
-            {room?.state === 'playing' && room?.currentTurnPlayerId && (
-              <div className="absolute bottom-2 left-1/2 -translate-x-1/2 z-10 pointer-events-none">
+            {/* DYNAMIC GOLDEN TURN POINTER ARROW + INLINE STATUS HINT AT BOTTOM OF FELT */}
+            <div className="absolute bottom-2 inset-x-4 z-10 flex items-center justify-center gap-2 pointer-events-none">
+              {room?.state === 'playing' && room?.currentTurnPlayerId && (
                 <div
-                  className="w-7 h-7 rounded-full bg-black/45 border border-lime-400/50 shadow-[0_0_14px_rgba(163,230,53,0.45)] flex items-center justify-center transition-transform duration-500 ease-out"
+                  className="w-6 h-6 sm:w-7 sm:h-7 rounded-full bg-black/50 border border-amber-400/70 shadow-[0_0_12px_rgba(251,191,36,0.5)] flex items-center justify-center transition-transform duration-500 ease-out flex-shrink-0"
                   style={{
                     transform: `rotate(${getTurnArrowAngle(room?.currentTurnPlayerId, playerId, opponents)}deg)`
                   }}
                 >
-                  <svg viewBox="0 0 24 24" className="w-4 h-4 text-lime-400" fill="currentColor">
+                  <svg viewBox="0 0 24 24" className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-300" fill="currentColor">
                     <path d="M4 10h10V6l7 6-7 6v-4H4z" />
                   </svg>
                 </div>
-              </div>
-            )}
+              )}
+
+              {room?.state === 'playing' && me?.status === 'escaped' && (
+                <span className="px-2.5 py-0.5 rounded-full bg-emerald-950/90 border border-emerald-400 text-emerald-200 text-[10px] font-black shadow">
+                  🎉 #{me.escapeRank || 1} ആയി രക്ഷപ്പെട്ടു!
+                </span>
+              )}
+
+              {isMyTurn && (
+                <span
+                  className={`px-2.5 py-0.5 rounded-full text-[10px] font-black border shadow truncate max-w-[75%] ${
+                    isCuttingTurn
+                      ? 'bg-rose-950/95 border-rose-400 text-amber-300 animate-pulse'
+                      : 'bg-[#041d1c]/90 border-amber-400/60 text-amber-200'
+                  }`}
+                >
+                  {room?.isFirstTrickOfRound && !room?.leadSuit
+                    ? '♠ A (Spade Ace) ടാപ്പ് ചെയ്ത് തുടങ്ങുക!'
+                    : isCuttingTurn
+                    ? '💥 ആ സ്യൂട്ട് ഇല്ല! ഏത് കാർഡ് ഇട്ടും വെട്ടാം!'
+                    : selectedCardId
+                    ? '✅ വീണ്ടും ടാപ്പ് ചെയ്യുകയോ "ഇടുക" അമർത്തുകയോ ചെയ്യുക'
+                    : leadMeta
+                    ? `${leadMeta.symbol} ${leadMeta.name} സ്യൂട്ട് കാർഡ് ഇടുക`
+                    : 'നിങ്ങളുടെ ഊഴം! ഒരു കാർഡ് ഇടുക'}
+                </span>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* HELPER PROMPT FOR ACTIVE PLAYER OR ESCAPED BANNER */}
-      {room?.state === 'playing' && me?.status === 'escaped' && (
-        <div className="relative z-30 px-3 pb-1 flex justify-center">
-          <div className="px-3.5 py-1 rounded-full bg-emerald-950/90 border border-emerald-400 text-emerald-200 text-[11px] font-black shadow-lg">
-            🎉 നിങ്ങൾ #{me.escapeRank || 1} ആയി രക്ഷപ്പെട്ടു! ആരാണ് കഴുത ആകുന്നത് എന്ന് കാണാം...
-          </div>
-        </div>
-      )}
-
-      {isMyTurn && (
-        <div className="relative z-30 px-3 pb-0.5 flex justify-center pointer-events-none">
-          <div
-            className={`px-3 py-0.5 rounded-full text-[10px] sm:text-[11px] font-black border shadow-lg ${
-              isCuttingTurn
-                ? 'bg-rose-950/95 border-rose-400 text-amber-300 animate-pulse'
-                : 'bg-amber-950/95 border-amber-400 text-amber-200'
-            }`}
-          >
-            {room?.isFirstTrickOfRound && !room?.leadSuit
-              ? '♠ A (Spade Ace) ടാപ്പ് ചെയ്ത് കളി തുടങ്ങുക!'
-              : isCuttingTurn
-              ? '💥 നിങ്ങളുടെ കയ്യിൽ ആ സ്യൂട്ട് ഇല്ല! ഏത് കാർഡ് ഇട്ടും വെട്ടാം (വലിയ കാർഡ് ഒഴിവാക്കൂ!)'
-              : selectedCardId
-              ? '✅ അതേ കാർഡിൽ വീണ്ടും ടാപ്പ് ചെയ്യുകയോ താഴെ "ഇടുക" അമർത്തുകയോ ചെയ്യുക'
-              : leadMeta
-              ? `${leadMeta.symbol} ${leadMeta.name} സ്യൂട്ടിലെ ഒരു കാർഡ് ഇടുക`
-              : 'നിങ്ങളുടെ ഊഴം! ഏതെങ്കിലും ഒരു കാർഡ് ഇടുക'}
-          </div>
-        </div>
-      )}
-
-      {/* 3. BOTTOM PLAYER HAND (GROUPED CLEANLY BY SUIT — ample top headroom so selected cards NEVER clip!) */}
-      <div className="relative z-30 w-full px-2 sm:px-4 pt-10 -mt-9 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto min-h-[104px]">
+      {/* 3. BOTTOM PLAYER HAND (Unobstructed 36px top padding so selected cards NEVER clip!) */}
+      <div className="relative z-30 w-full px-2 sm:px-4 pt-9 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto">
           {suitGroups.map(group => {
             const meta = SUIT_META[group.suit];
             return (
@@ -630,9 +629,9 @@ export default function KazhuthaTable({
                     );
                   })}
                 </div>
-                <div className="w-full text-center px-2 py-[1px] mt-[-2px] rounded-b bg-black/75 border border-white/15 text-[9px] font-black z-20">
+                <div className="w-full text-center px-2 py-[1px] mt-[-2px] rounded-b bg-[#041d1c]/90 border border-teal-400/25 text-[9px] font-black z-20">
                   <span className={meta.color}>{meta.symbol}</span>{' '}
-                  <span className="text-slate-300">{group.cards.length}</span>
+                  <span className="text-teal-200">{group.cards.length}</span>
                 </div>
               </div>
             );
@@ -640,8 +639,8 @@ export default function KazhuthaTable({
         </div>
       </div>
 
-      {/* 4. SLIM BOTTOM CONTROL DOCK */}
-      <div className="relative z-30 w-full px-2.5 sm:px-4 py-1 bg-gradient-to-b from-[#29132b] via-[#1a0b1d] to-[#100612] border-t border-white/15 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-2">
+      {/* 4. SLIM BOTTOM CONTROL DOCK (Matching Emerald & Gold Theme) */}
+      <div className="relative z-30 w-full px-2.5 sm:px-4 py-1 bg-gradient-to-b from-[#072622] via-[#041917] to-[#020f0e] border-t border-teal-400/25 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs">
           <div className="px-2.5 py-1 rounded-lg bg-black/45 border border-white/15 font-bold flex items-center gap-1.5">
             <span className="text-amber-300">🃏 {sortedHand.length}</span>
