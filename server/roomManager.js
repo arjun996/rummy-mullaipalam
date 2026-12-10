@@ -731,9 +731,10 @@ export function updatePlayerGroups({ roomCode, playerId, groups }) {
   player.groups = sanitizedGroups;
   player.hand = sanitizedGroups.flat();
 
-  // Check if player arranged a pure sequence before their turn (13 cards -> unlock blind joker)
+  // Check if player arranged a pure sequence while holding strictly 13 cards (NEVER during 14-card discard phase!)
   let justUnlockedJoker = false;
-  if (room.settings.jokerMode === 'blind' && !player.hasUnlockedJoker) {
+  const inDiscardPhase = room.currentTurnPlayerId === playerId && room.turnPhase === 'discard';
+  if (room.settings.jokerMode === 'blind' && !player.hasUnlockedJoker && !inDiscardPhase) {
     if (player.hand.length === 13 && sanitizedGroups.some(g => isPureSequence(g, room.wildJoker))) {
       player.hasUnlockedJoker = true;
       justUnlockedJoker = true;

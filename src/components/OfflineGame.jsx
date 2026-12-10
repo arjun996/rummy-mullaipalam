@@ -685,10 +685,11 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         player.groups = newGroups;
         player.hand = newGroups.flat();
 
-        // User requirement: Immediate Joker Reveal Before Turn!
-        // If holding 13 cards and player arranges a pure sequence, unlock joker immediately!
-        if (next.settings.jokerMode === 'blind' && !player.hasUnlockedJoker) {
-          if (newGroups.some(g => isPureSequence(g, next.wildJoker))) {
+        // Blind Joker rule: NEVER reveal while holding 14 cards (during discard phase)!
+        // Must hold exactly 13 cards (either before drawing, or AFTER discarding down to 13 cards).
+        const inDiscardPhase = next.currentTurnPlayerId === 'player_me' && next.turnPhase === 'discard';
+        if (next.settings.jokerMode === 'blind' && !player.hasUnlockedJoker && !inDiscardPhase) {
+          if (player.hand.length === 13 && newGroups.some(g => isPureSequence(g, next.wildJoker))) {
             player.hasUnlockedJoker = true;
             playJokerUnlockSound();
           }

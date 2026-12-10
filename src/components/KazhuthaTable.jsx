@@ -371,10 +371,10 @@ export default function KazhuthaTable({
         </div>
       </div>
 
-      {/* 2. CENTER ROYAL EMERALD & TEAKWOOD CLUB TABLE (Completely Distinct from Rummy!) */}
-      <div className="flex-1 relative flex items-center justify-center px-7 sm:px-14 pt-11 sm:pt-12 pb-1 min-h-0">
-        <div className="relative w-full max-w-[780px] h-full max-h-[250px] sm:max-h-[320px] landscape:max-h-[215px] md:landscape:max-h-[285px] rounded-[34px] sm:rounded-[48px] kazhutha-table-rim p-[6px] sm:p-[8px] flex items-center justify-center">
-          <div className="w-full h-full rounded-[28px] sm:rounded-[40px] kazhutha-felt-surface relative flex flex-col items-center justify-center">
+      {/* 2. CENTER ROYAL EMERALD & TEAKWOOD CLUB TABLE (Tall, Spacious & Distinct from Rummy!) */}
+      <div className="flex-1 relative flex items-center justify-center px-7 sm:px-14 pt-9 sm:pt-11 pb-0.5 min-h-0">
+        <div className="relative w-full max-w-[820px] h-full max-h-[340px] rounded-[32px] sm:rounded-[46px] kazhutha-table-rim p-[5px] sm:p-[7px] flex items-center justify-center">
+          <div className="w-full h-full rounded-[27px] sm:rounded-[39px] kazhutha-felt-surface relative flex flex-col items-center justify-center">
             {/* Subtle Antique Brass Inner Inlay Frame & Center Watermark */}
             <div className="absolute inset-2.5 sm:inset-4 rounded-[22px] sm:rounded-[32px] border border-amber-300/25 pointer-events-none" />
             <div className="absolute inset-0 flex items-center justify-center pointer-events-none opacity-[0.06] text-7xl sm:text-8xl select-none">
@@ -593,8 +593,8 @@ export default function KazhuthaTable({
         </div>
       </div>
 
-      {/* 3. BOTTOM PLAYER HAND (Unobstructed 36px top padding so selected cards NEVER clip!) */}
-      <div className="relative z-30 w-full px-2 sm:px-4 pt-9 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      {/* 3. BOTTOM PLAYER HAND (28px unobstructed top space > 22px selected lift -> ZERO clipping, max table height!) */}
+      <div className="relative z-30 w-full px-2 sm:px-4 pt-7 pb-0.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto">
           {suitGroups.map(group => {
             const meta = SUIT_META[group.suit];
@@ -639,30 +639,27 @@ export default function KazhuthaTable({
         </div>
       </div>
 
-      {/* 4. SLIM BOTTOM CONTROL DOCK (Matching Emerald & Gold Theme) */}
-      <div className="relative z-30 w-full px-2.5 sm:px-4 py-1 bg-gradient-to-b from-[#072622] via-[#041917] to-[#020f0e] border-t border-teal-400/25 shadow-[0_-6px_22px_rgba(0,0,0,0.8)] flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs">
-          <div className="px-2.5 py-1 rounded-lg bg-black/45 border border-white/15 font-bold flex items-center gap-1.5">
+      {/* 4. ULTRA-SLIM BOTTOM CONTROL DOCK (Gives maximum screen height to the game table!) */}
+      <div className="relative z-30 w-full h-[36px] px-2.5 sm:px-4 bg-gradient-to-b from-[#072622] via-[#041917] to-[#020f0e] border-t border-teal-400/25 shadow-[0_-4px_16px_rgba(0,0,0,0.8)] flex items-center justify-between gap-2">
+        <div className="flex items-center gap-1.5 text-[11px]">
+          <div className="px-2 py-0.5 rounded-md bg-black/45 border border-teal-400/20 font-bold flex items-center gap-1.5">
             <span className="text-amber-300">🃏 {sortedHand.length}</span>
-            <span className="text-white/25">|</span>
+            <span className="text-teal-300/30">|</span>
             <span className="text-rose-300" title="കഴുത ആയ തവണ">🫏 {me?.kazhuthaCount || 0}</span>
           </div>
         </div>
 
-        <div className="flex items-center gap-2 px-3 py-0.5 rounded-xl bg-black/45 border border-white/15 shadow-inner">
-          <div className="flex flex-col items-start leading-tight">
-            <span className="text-[10px] font-bold text-slate-300">കഴുത കളി</span>
-            <span className={`text-[10px] font-black ${isMyTurn ? 'text-amber-300' : me?.status === 'escaped' ? 'text-emerald-300' : 'text-slate-400'}`}>
-              {me?.status === 'escaped' ? `Escaped #${me.escapeRank}` : isMyTurn ? 'Your Turn' : 'Waiting'}
-            </span>
-          </div>
+        <div className="flex items-center gap-1.5 px-2.5 py-0.5 rounded-lg bg-black/45 border border-teal-400/20">
+          <span className={`text-[10px] font-black ${isMyTurn ? 'text-amber-300' : me?.status === 'escaped' ? 'text-emerald-300' : 'text-teal-200/70'}`}>
+            {me?.status === 'escaped' ? `Escaped #${me.escapeRank}` : isMyTurn ? 'Your Turn' : 'Waiting'}
+          </span>
           <AvatarTimerRing
             name="YOU"
             isMe={true}
             isActive={isMyTurn}
             timeLeft={timeLeft}
             totalTime={turnTimeoutSec}
-            size={36}
+            size={28}
           />
         </div>
 
@@ -671,9 +668,9 @@ export default function KazhuthaTable({
             <button
               type="button"
               onClick={onLeaveRoom}
-              className="h-8 sm:h-9 px-3 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-black text-xs flex items-center gap-1 cursor-pointer active:scale-95"
+              className="h-7 px-3 rounded-lg bg-rose-700 hover:bg-rose-600 text-white font-black text-[11px] flex items-center gap-1 cursor-pointer active:scale-95"
             >
-              <LogOut className="w-3.5 h-3.5" />
+              <LogOut className="w-3 h-3" />
               <span>Exit</span>
             </button>
           ) : (
@@ -681,13 +678,13 @@ export default function KazhuthaTable({
               type="button"
               onClick={handlePlaySelected}
               disabled={!isMyTurn || !selectedCardId}
-              className={`min-w-[88px] h-8 sm:h-9 px-3 rounded-lg border font-black text-xs flex items-center justify-center gap-1.5 transition-all ${
+              className={`min-w-[82px] h-7 px-3 rounded-lg border font-black text-[11px] flex items-center justify-center gap-1 transition-all ${
                 isMyTurn && selectedCardId
-                  ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 border-amber-100 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.7)] cursor-pointer active:scale-95'
-                  : 'bg-gradient-to-b from-[#2f1d33] to-[#190e1c] border-white/15 text-white/40 cursor-not-allowed'
+                  ? 'bg-gradient-to-b from-amber-400 via-amber-500 to-orange-600 border-amber-100 text-slate-950 shadow-[0_0_12px_rgba(251,191,36,0.7)] cursor-pointer active:scale-95'
+                  : 'bg-teal-950/70 border-teal-400/20 text-teal-200/40 cursor-not-allowed'
               }`}
             >
-              <Send className="w-3.5 h-3.5" />
+              <Send className="w-3 h-3" />
               <span>ഇടുക (Play)</span>
             </button>
           )}
