@@ -917,7 +917,7 @@ server.listen(PORT, '0.0.0.0', () => {
   const localIp = getLocalIpAddress();
   console.log(`=================================================`);
   console.log(`♠ ♥ Rummy & Kazhutha - Mullayi Palam ♦ ♣ Server Running!`);
-  console.log(`Build Version:  ${APP_BUILD_VERSION}`);
+  console.log(`Build Version:  ${APP_BUILD_INFO.version} (${APP_BUILD_INFO.bundle || 'dev'})`);
   console.log(`Local Access:   http://localhost:${PORT}`);
   console.log(`Wi-Fi / Hotspot: http://${localIp}:${PORT}`);
   console.log(`=================================================`);
