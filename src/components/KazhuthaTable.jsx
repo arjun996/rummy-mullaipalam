@@ -594,9 +594,9 @@ export default function KazhuthaTable({
         </div>
       )}
 
-      {/* 3. BOTTOM PLAYER HAND (GROUPED CLEANLY BY SUIT) */}
-      <div className="relative z-30 w-full px-2 sm:px-4 pt-5 -mt-4 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-        <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto min-h-[96px]">
+      {/* 3. BOTTOM PLAYER HAND (GROUPED CLEANLY BY SUIT — ample top headroom so selected cards NEVER clip!) */}
+      <div className="relative z-30 w-full px-2 sm:px-4 pt-10 -mt-9 pb-1.5 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        <div className="flex items-end justify-center gap-2 sm:gap-3.5 min-w-max mx-auto min-h-[104px]">
           {suitGroups.map(group => {
             const meta = SUIT_META[group.suit];
             return (
@@ -612,9 +612,9 @@ export default function KazhuthaTable({
                         onClick={() => handleCardTap(card)}
                         className={`relative flex-shrink-0 transition-all duration-150 ${
                           isSelected
-                            ? 'z-50 -translate-y-4 scale-105 cursor-pointer'
+                            ? 'z-50 cursor-pointer'
                             : isPlayable
-                            ? 'z-20 hover:-translate-y-2 cursor-pointer'
+                            ? 'z-20 hover:-translate-y-1.5 cursor-pointer'
                             : dimmed
                             ? 'z-10 opacity-40 grayscale-[40%] cursor-not-allowed'
                             : 'z-10'

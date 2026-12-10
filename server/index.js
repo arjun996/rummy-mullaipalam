@@ -43,18 +43,21 @@ import { autoGroupCards, chooseBotDrawSource, chooseBotActionAfterDraw, pickRand
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// Compute unique build version hash from dist/index.html so clients auto-refresh on every new deployment!
-function computeBuildVersion() {
+// Compute built JS bundle name & version hash from dist/index.html so clients ONLY auto-refresh if running a stale bundle!
+function computeBuildInfo() {
   try {
     const indexPath = path.join(__dirname, '../dist/index.html');
     if (fs.existsSync(indexPath)) {
       const content = fs.readFileSync(indexPath, 'utf8');
-      return crypto.createHash('md5').update(content).digest('hex').slice(0, 12);
+      const version = crypto.createHash('md5').update(content).digest('hex').slice(0, 12);
+      const match = content.match(/\/assets\/(index-[^"']+\.js)/);
+      const bundle = match ? match[1] : null;
+      return { version, bundle };
     }
   } catch {}
-  return String(Date.now());
+  return { version: String(Date.now()), bundle: null };
 }
-const APP_BUILD_VERSION = computeBuildVersion();
+const APP_BUILD_INFO = computeBuildInfo();
 
 const app = express();
 const server = http.createServer(app);
@@ -89,10 +92,10 @@ app.use((req, res, next) => {
 // Serve static frontend files if built
 app.use(express.static(path.join(__dirname, '../dist')));
 
-// API: Build Version endpoint for zero-click automatic update detection
+// API: Build Version & Bundle endpoint for update-only automatic refresh
 app.get('/api/version', (req, res) => {
   res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate');
-  res.json({ version: APP_BUILD_VERSION });
+  res.json(APP_BUILD_INFO);
 });
 
 // API: Get Network Info and QR Code for Local Wi-Fi / Hotspot join
@@ -405,9 +408,9 @@ function scheduleKazhuthaNextStep(room) {
 
   clearTurnTimer(room.code);
 
-  // If a trick just completed or was Vettu'd, pause briefly so players clearly see the cards, then resolve!
+  // If a trick just completed or was Vettu'd, pause clearly so players can see the cutting card & result!
   if (room.pendingTrickResolution) {
-    const delayMs = room.pendingTrickResolution.type === 'vettu' ? 1300 : 1000;
+    const delayMs = room.pendingTrickResolution.type === 'vettu' ? 3200 : 1800;
     const t = setTimeout(() => {
       const resolved = resolveKazhuthaTrick(room.code);
       if (resolved?.room) {
@@ -443,7 +446,7 @@ function scheduleKazhuthaNextStep(room) {
       playKazhuthaCard({ roomCode: room.code, playerId: activePlayer.id, cardId: card.id });
       broadcastKazhuthaRoom(room);
       scheduleKazhuthaNextStep(room);
-    }, 850);
+    }, 1050);
     botTimers.set(room.code, t);
     return;
   }

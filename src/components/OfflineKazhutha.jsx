@@ -192,10 +192,10 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
     });
   }, []);
 
-  // Resolve pending trick after dramatic pause so player clearly sees Vettu or Cleared!
+  // Resolve pending trick after clear visual pause so players can clearly see the Vettu cut card!
   useEffect(() => {
     if (isPaused || room.state !== 'playing' || !room.pendingTrickResolution) return;
-    const delay = room.pendingTrickResolution.type === 'vettu' ? 1350 : 1000;
+    const delay = room.pendingTrickResolution.type === 'vettu' ? 3200 : 1800;
 
     const timer = setTimeout(() => {
       setRoom(prev => {
@@ -288,7 +288,7 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
       if (chosen) {
         applyPlay(activeBot.id, chosen.id);
       }
-    }, 800);
+    }, 1050);
 
     return () => clearTimeout(timer);
   }, [room.currentTurnPlayerId, room.state, room.pendingTrickResolution, isPaused, applyPlay]);
