@@ -173,9 +173,13 @@ export function startRound(roomCode) {
       player.lives = Number(room.settings.maxLives ?? 5);
       // Deal 13 cards to each active player
       player.hand = shoe.splice(0, 13);
-      player.groups = autoGroupCards(player.hand, room.wildJoker);
-      // In open mode, everyone unlocks joker right away. In blind mode, unlocked immediately if dealt hand has a pure sequence.
-      player.hasUnlockedJoker = room.settings.jokerMode === 'open' || player.groups.some(g => isPureSequence(g, room.wildJoker));
+      // In open mode, everyone unlocks joker right away. In blind mode, unlocked only if dealt hand has a pure sequence.
+      // CRITICAL: Never pass room.wildJoker to autoGroupCards for a player who has NOT unlocked the Blind Joker yet,
+      // otherwise auto-sorting with the secret wild joker would leak which rank is the Joker!
+      const hasDealtPure = hasAnyPureSequence(player.hand, null);
+      player.hasUnlockedJoker = room.settings.jokerMode === 'open' || hasDealtPure;
+      const visibleWild = (player.isBot || player.hasUnlockedJoker) ? room.wildJoker : null;
+      player.groups = autoGroupCards(player.hand, visibleWild);
     } else {
       player.hand = [];
       player.groups = [[], [], [], []];
@@ -242,7 +246,8 @@ export function playerDrawCard({ roomCode, playerId, source }) {
     player.groups = [[drawnCard]];
   } else {
     const lastGrp = player.groups[player.groups.length - 1];
-    const lastEval = evaluateGroup(lastGrp, room.wildJoker);
+    const visibleWild = (player.isBot || room.settings.jokerMode === 'open' || player.hasUnlockedJoker) ? room.wildJoker : null;
+    const lastEval = evaluateGroup(lastGrp, visibleWild);
     if (lastEval === 'invalid' && lastGrp.length < 6) {
       lastGrp.push(drawnCard);
     } else {

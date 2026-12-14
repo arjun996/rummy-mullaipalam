@@ -58,11 +58,10 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       isBot: false,
       lastDrawnCardId: null,
     };
-    humanPlayer.groups = autoGroupCards(humanPlayer.hand, wildJoker);
-    // User requirement: If dealt hand already contains an arranged pure sequence, unlock joker immediately before turn!
-    if (settings.jokerMode === 'blind' && humanPlayer.groups.some(g => isPureSequence(g, wildJoker))) {
-      humanPlayer.hasUnlockedJoker = true;
-    }
+    // CRITICAL: In Blind Joker mode, NEVER pass wildJoker into autoGroupCards before the player unlocks the Joker!
+    const hasDealtPure = hasAnyPureSequence(humanPlayer.hand, null);
+    humanPlayer.hasUnlockedJoker = settings.jokerMode === 'open' || hasDealtPure;
+    humanPlayer.groups = autoGroupCards(humanPlayer.hand, humanPlayer.hasUnlockedJoker ? wildJoker : null);
 
     const botNames = pickRandomBotNames(3, [playerName || 'You']);
     const botPlayers = botNames.map((bName, idx) => {
@@ -325,7 +324,8 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           player.groups = [[drawn]];
         } else {
           const lastGrp = player.groups[player.groups.length - 1];
-          const lastEval = evaluateGroup(lastGrp, next.wildJoker);
+          const visibleWild = (next.settings.jokerMode === 'open' || player.hasUnlockedJoker) ? next.wildJoker : null;
+          const lastEval = evaluateGroup(lastGrp, visibleWild);
           if (lastEval === 'invalid' && lastGrp.length < 6) {
             lastGrp.push(drawn);
           } else {
@@ -718,8 +718,10 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           p.roundPoints = 0;
           p.turnsPlayedThisRound = 0;
           p.hand = shoe.splice(0, 13);
-          p.groups = autoGroupCards(p.hand, next.wildJoker);
-          p.hasUnlockedJoker = next.settings.jokerMode === 'open' || p.groups.some(g => isPureSequence(g, next.wildJoker));
+          const hasDealtPure = hasAnyPureSequence(p.hand, null);
+          p.hasUnlockedJoker = next.settings.jokerMode === 'open' || hasDealtPure;
+          const visibleWild = (p.isBot || p.hasUnlockedJoker) ? next.wildJoker : null;
+          p.groups = autoGroupCards(p.hand, visibleWild);
         }
       }
 
