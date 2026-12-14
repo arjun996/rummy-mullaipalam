@@ -63,7 +63,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       isReady: true,
       score: 0,
       roundPoints: 0,
-      hand: dealBalancedHand(shoe, 13, 1),
+      hand: dealBalancedHand(shoe, 13, 2),
       groups: [[], [], [], []],
       status: 'active',
       hasUnlockedJoker: settings.jokerMode === 'open',
@@ -78,7 +78,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
     const botNames = pickRandomBotNames(3, [playerName || 'You']);
     const botPlayers = botNames.map((bName, idx) => {
-      const bHand = dealBalancedHand(shoe, 13, 1);
+      const bHand = dealBalancedHand(shoe, 13, 2);
       return {
         id: `bot_${idx + 1}`,
         name: bName,
@@ -735,7 +735,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           p.status = 'active';
           p.roundPoints = 0;
           p.turnsPlayedThisRound = 0;
-          p.hand = dealBalancedHand(shoe, 13, 1);
+          p.hand = dealBalancedHand(shoe, 13, 2);
           const hasDealtPure = hasAnyPureSequence(p.hand, null);
           p.hasUnlockedJoker = next.settings.jokerMode === 'open' || hasDealtPure;
           const visibleWild = (p.isBot || p.hasUnlockedJoker) ? next.wildJoker : null;

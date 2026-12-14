@@ -58,7 +58,7 @@ export function createShoe(deckCount = 2) {
 
 // Deal a fair 13-card hand from the shuffled shoe while preventing excessive duplicate cards
 // (Never deals 3 of the same card, and caps duplicate suit+rank pairs to at most maxDuplicatePairs)
-export function dealBalancedHand(shoe, count = 13, maxDuplicatePairs = 1) {
+export function dealBalancedHand(shoe, count = 13, maxDuplicatePairs = 2) {
   const hand = [];
   const seenCounts = {};
   let duplicatePairs = 0;

@@ -171,8 +171,8 @@ export function startRound(roomCode) {
       player.roundPoints = 0;
       player.turnsPlayedThisRound = 0;
       player.lives = Number(room.settings.maxLives ?? 5);
-      // Deal 13 balanced cards (prevents 2-3+ duplicate pairs like 5♠×2, 7♠×2, K♥×2 on initial deal!)
-      player.hand = dealBalancedHand(shoe, 13, 1);
+      // Deal 13 balanced cards (applies to ANY card: strictly caps duplicate pairs to at most 2 per starting hand!)
+      player.hand = dealBalancedHand(shoe, 13, 2);
       // In open mode, everyone unlocks joker right away. In blind mode, unlocked only if dealt hand has a pure sequence.
       // CRITICAL: Never pass room.wildJoker to autoGroupCards for a player who has NOT unlocked the Blind Joker yet,
       // otherwise auto-sorting with the secret wild joker would leak which rank is the Joker!
