@@ -1010,8 +1010,8 @@ export default function GameTable({
     ? (room?.settings?.firstDrop ?? 20)
     : (room?.settings?.middleDrop ?? 40);
 
-  // Anytime Drop: allowed even BEFORE player's turn (blocked only if already drew 14th card on own turn)
-  const canDropNow = !isSpectator && me?.status === 'active' && room?.state === 'playing' && !(isMyTurn && room?.turnPhase === 'discard');
+  // Turn-based Drop: allowed ONLY on your own turn BEFORE drawing a card (Draw Phase)
+  const canDropNow = !isSpectator && me?.status === 'active' && room?.state === 'playing' && isDrawPhase;
   const canShowNow = !isSpectator && isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
   const canDiscardNow = !isSpectator && isDiscardPhase && Boolean(cardIdToDiscard || drawnCardObj);
 
@@ -1630,7 +1630,7 @@ export default function GameTable({
                   ? 'bg-gradient-to-b from-[#3d1c2e] to-[#230e19] hover:from-[#4f223b] hover:to-[#2c1120] border-rose-400/50 text-white shadow-md active:scale-95 cursor-pointer'
                   : 'bg-black/40 border-white/10 text-white/35 cursor-not-allowed'
               }`}
-              title={`${dropLabel} (${dropPoints} pts) — നിങ്ങളുടെ ഊഴത്തിന് മുമ്പും ഡ്രോപ്പ് ചെയ്യാം`}
+              title={`${dropLabel} (${dropPoints} pts) — നിങ്ങളുടെ ഊഴം വരുമ്പോൾ കാർഡ് എടുക്കുന്നതിന് മുമ്പ് ഡ്രോപ്പ് ചെയ്യാം`}
             >
               <span className="text-[9.5px] sm:text-[10.5px] font-extrabold whitespace-nowrap">{dropShortLabel}</span>
               <span className="text-[8px] sm:text-[9px] text-amber-300/90 font-bold mt-0.5">{dropPoints}p</span>
@@ -1879,11 +1879,6 @@ export default function GameTable({
               <p className="text-xs text-slate-300 mt-1">
                 {dropLabel} ചെയ്താൽ <span className="text-amber-300 font-black">{dropPoints} പോയിന്റ്</span> ലഭിക്കും.
               </p>
-              {!isMyTurn && (
-                <p className="text-[11px] text-emerald-300 mt-1">
-                  നിങ്ങളുടെ ഊഴം വരുന്നതിന് മുമ്പും ഇപ്പോൾ തന്നെ ഡ്രോപ്പ് ചെയ്യാം.
-                </p>
-              )}
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
               <button

@@ -3,6 +3,7 @@ import GameTable from './GameTable';
 import ScoreBoard from './ScoreBoard';
 import {
   createShoe,
+  dealBalancedHand,
   isCardJoker,
   calculateHandScore,
   hasAnyPureSequence,
@@ -14,6 +15,18 @@ import {
   chooseBotDrawSource,
   chooseBotActionAfterDraw
 } from '../utils/rummyEngine';
+
+function getNextActivePlayerId(players, fromPlayerId) {
+  const n = players.length;
+  if (n <= 1) return null;
+  const startIdx = players.findIndex(p => p.id === fromPlayerId);
+  const baseIdx = startIdx === -1 ? 0 : startIdx;
+  for (let offset = 1; offset <= n; offset++) {
+    const cand = players[(baseIdx + offset) % n];
+    if (cand && cand.status === 'active') return cand.id;
+  }
+  return null;
+}
 import {
   playDrawSound,
   playDiscardSound,
@@ -50,7 +63,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
       isReady: true,
       score: 0,
       roundPoints: 0,
-      hand: shoe.splice(0, 13),
+      hand: dealBalancedHand(shoe, 13, 1),
       groups: [[], [], [], []],
       status: 'active',
       hasUnlockedJoker: settings.jokerMode === 'open',
@@ -65,7 +78,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
 
     const botNames = pickRandomBotNames(3, [playerName || 'You']);
     const botPlayers = botNames.map((bName, idx) => {
-      const bHand = shoe.splice(0, 13);
+      const bHand = dealBalancedHand(shoe, 13, 1);
       return {
         id: `bot_${idx + 1}`,
         name: bName,
@@ -252,12 +265,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
             activeBot.groups = decision.bestGroups || autoGroupCards(activeBot.hand, next.wildJoker);
           }
 
-          // Advance turn to next active player
-          const activePlayers = next.players.filter(p => p.status === 'active');
-          const currentIdx = activePlayers.findIndex(p => p.id === targetBotId);
-          const nextIdx = (currentIdx + 1) % activePlayers.length;
-          next.currentTurnPlayerId = activePlayers[nextIdx].id;
-          next.turnPhase = 'draw';
+          // Advance turn strictly clockwise to next active player
+          const nextId = getNextActivePlayerId(next.players, targetBotId);
+          if (nextId) {
+            next.currentTurnPlayerId = nextId;
+            next.turnPhase = 'draw';
+          }
 
           return next;
         });
@@ -381,12 +394,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         }
       }
 
-      // Advance turn
-      const activePlayers = next.players.filter(p => p.status === 'active');
-      const currentIdx = activePlayers.findIndex(p => p.id === next.currentTurnPlayerId);
-      const nextIdx = (currentIdx + 1) % activePlayers.length;
-      next.currentTurnPlayerId = activePlayers[nextIdx].id;
-      next.turnPhase = 'draw';
+      // Advance turn strictly clockwise in full players list
+      const nextId = getNextActivePlayerId(next.players, next.currentTurnPlayerId);
+      if (nextId) {
+        next.currentTurnPlayerId = nextId;
+        next.turnPhase = 'draw';
+      }
 
       return next;
     });
@@ -395,12 +408,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
   const handleDrop = () => {
     setRoom(prev => {
       if (prev.state !== 'playing') return prev;
+      // Drop allowed ONLY on your own turn BEFORE drawing a card!
+      if (prev.currentTurnPlayerId !== 'player_me' || prev.turnPhase !== 'draw') return prev;
+
       const next = { ...prev, players: prev.players.map(p => ({ ...p })) };
       const player = next.players.find(p => p.id === 'player_me');
       if (!player || player.status !== 'active') return prev;
-
-      const isMyTurn = next.currentTurnPlayerId === 'player_me';
-      if (isMyTurn && next.turnPhase === 'discard') return prev;
 
       const dropPts = player.turnsPlayedThisRound === 0 ? next.settings.firstDrop : next.settings.middleDrop;
       player.status = 'dropped';
@@ -442,9 +455,12 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
             }))
           }
         ];
-      } else if (isMyTurn) {
-        next.currentTurnPlayerId = activePlayers[0].id;
-        next.turnPhase = 'draw';
+      } else {
+        const nextId = getNextActivePlayerId(next.players, 'player_me');
+        if (nextId) {
+          next.currentTurnPlayerId = nextId;
+          next.turnPhase = 'draw';
+        }
       }
 
       return next;
@@ -520,9 +536,11 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         player.status = 'dropped';
         player.roundPoints = 80;
         player.score += 80;
-        const activePlayers = next.players.filter(p => p.status === 'active');
-        next.currentTurnPlayerId = activePlayers[0]?.id;
-        next.turnPhase = 'draw';
+        const nextId = getNextActivePlayerId(next.players, player.id);
+        if (nextId) {
+          next.currentTurnPlayerId = nextId;
+          next.turnPhase = 'draw';
+        }
       }
 
       return next;
@@ -601,9 +619,9 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
         player.roundPoints = maxScore;
         player.status = 'eliminated';
         if (next.currentTurnPlayerId === playerId) {
-          const activePlayers = next.players.filter(p => p.status === 'active');
-          if (activePlayers.length > 0) {
-            next.currentTurnPlayerId = activePlayers[0].id;
+          const nextId = getNextActivePlayerId(next.players, playerId);
+          if (nextId) {
+            next.currentTurnPlayerId = nextId;
             next.turnPhase = 'draw';
           }
         }
@@ -717,7 +735,7 @@ export default function OfflineGame({ onExit, initialSettings, playerName }) {
           p.status = 'active';
           p.roundPoints = 0;
           p.turnsPlayedThisRound = 0;
-          p.hand = shoe.splice(0, 13);
+          p.hand = dealBalancedHand(shoe, 13, 1);
           const hasDealtPure = hasAnyPureSequence(p.hand, null);
           p.hasUnlockedJoker = next.settings.jokerMode === 'open' || hasDealtPure;
           const visibleWild = (p.isBot || p.hasUnlockedJoker) ? next.wildJoker : null;

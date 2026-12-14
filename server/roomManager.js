@@ -1,4 +1,4 @@
-import { createShoe, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, evaluateGroup, autoGroupCards, reshuffleDiscardPileIntoDeck, pickRandomBotNames } from './rummyEngine.js';
+import { createShoe, dealBalancedHand, isCardJoker, calculateHandScore, hasAnyPureSequence, isPureSequence, evaluateGroup, autoGroupCards, reshuffleDiscardPileIntoDeck, pickRandomBotNames } from './rummyEngine.js';
 
 // In-memory room storage. Cleared automatically when room is closed or match ends.
 const rooms = new Map();
@@ -171,8 +171,8 @@ export function startRound(roomCode) {
       player.roundPoints = 0;
       player.turnsPlayedThisRound = 0;
       player.lives = Number(room.settings.maxLives ?? 5);
-      // Deal 13 cards to each active player
-      player.hand = shoe.splice(0, 13);
+      // Deal 13 balanced cards (prevents 2-3+ duplicate pairs like 5♠×2, 7♠×2, K♥×2 on initial deal!)
+      player.hand = dealBalancedHand(shoe, 13, 1);
       // In open mode, everyone unlocks joker right away. In blind mode, unlocked only if dealt hand has a pure sequence.
       // CRITICAL: Never pass room.wildJoker to autoGroupCards for a player who has NOT unlocked the Blind Joker yet,
       // otherwise auto-sorting with the secret wild joker would leak which rank is the Joker!
@@ -398,9 +398,11 @@ export function playerDropRound({ roomCode, playerId }) {
   const room = getRoom(roomCode);
   if (!room || room.state !== 'playing') return { error: 'Game not in playing state' };
 
-  // Allow dropping ANYTIME before or on your turn — ONLY blocked if you ALREADY drew a 14th card on your turn!
-  const isMyTurn = room.currentTurnPlayerId === playerId;
-  if (isMyTurn && room.turnPhase === 'discard') {
+  // Drop allowed ONLY on the player's own turn BEFORE drawing a card!
+  if (room.currentTurnPlayerId !== playerId) {
+    return { error: 'നിങ്ങളുടെ ഊഴം വരുമ്പോൾ മാത്രമേ ഡ്രോപ്പ് ചെയ്യാൻ കഴിയൂ (You can only drop on your turn)' };
+  }
+  if (room.turnPhase !== 'draw') {
     return { error: 'കാർഡ് എടുത്ത ശേഷം ഡ്രോപ്പ് ചെയ്യാൻ കഴിയില്ല (Cannot drop after drawing a card)' };
   }
 
@@ -431,11 +433,8 @@ export function playerDropRound({ roomCode, playerId }) {
     return { room, roundEnded: true, winner: roundWinner, dropPoints, isFirstDrop };
   }
 
-  // Only advance turn if it was the dropping player's turn; otherwise current player keeps playing uninterrupted!
-  if (isMyTurn) {
-    advanceTurn(room);
-  }
-  return { room, player, dropPoints, isFirstDrop, turnAdvanced: isMyTurn };
+  advanceTurn(room);
+  return { room, player, dropPoints, isFirstDrop, turnAdvanced: true };
 }
 
 export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
@@ -505,17 +504,24 @@ export function playerDeclareHand({ roomCode, playerId, discardCardId }) {
   }
 }
 
+// Walk strictly clockwise in the FULL room.players list from currentTurnPlayerId
+// so dropping/timing-out/leaving NEVER skips the immediate next active player!
 function advanceTurn(room) {
-  const activePlayers = room.players.filter(p => p.status === 'active');
-  if (activePlayers.length <= 1) return;
+  const n = room.players.length;
+  if (n <= 1) return;
 
-  let currentIndex = activePlayers.findIndex(p => p.id === room.currentTurnPlayerId);
-  if (currentIndex === -1) currentIndex = 0;
+  const startIdx = room.players.findIndex(p => p.id === room.currentTurnPlayerId);
+  const baseIdx = startIdx === -1 ? 0 : startIdx;
 
-  const nextIndex = (currentIndex + 1) % activePlayers.length;
-  room.currentTurnPlayerId = activePlayers[nextIndex].id;
-  room.turnPhase = 'draw';
-  room.turnStartTime = Date.now();
+  for (let offset = 1; offset <= n; offset++) {
+    const candidate = room.players[(baseIdx + offset) % n];
+    if (candidate && candidate.status === 'active') {
+      room.currentTurnPlayerId = candidate.id;
+      room.turnPhase = 'draw';
+      room.turnStartTime = Date.now();
+      return;
+    }
+  }
 }
 
 export function handlePlayerTurnTimeout(roomCode) {

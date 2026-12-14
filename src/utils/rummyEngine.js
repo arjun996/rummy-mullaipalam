@@ -56,6 +56,45 @@ export function createShoe(deckCount = 2) {
   return cards;
 }
 
+// Deal a fair 13-card hand from the shuffled shoe while preventing excessive duplicate cards
+// (Never deals 3 of the same card, and caps duplicate suit+rank pairs to at most maxDuplicatePairs)
+export function dealBalancedHand(shoe, count = 13, maxDuplicatePairs = 1) {
+  const hand = [];
+  const seenCounts = {};
+  let duplicatePairs = 0;
+
+  for (let i = 0; i < count && shoe.length > 0; i++) {
+    let chosenIdx = shoe.length - 1;
+    const topCard = shoe[chosenIdx];
+    const topKey = topCard.isPrintedJoker ? null : `${topCard.suit}_${topCard.rank}`;
+    const topCount = topKey !== null ? (seenCounts[topKey] || 0) : 0;
+
+    if (topCount >= 2 || (topCount >= 1 && duplicatePairs >= maxDuplicatePairs)) {
+      for (let k = shoe.length - 2; k >= 0; k--) {
+        const cand = shoe[k];
+        const cKey = cand.isPrintedJoker ? null : `${cand.suit}_${cand.rank}`;
+        const cCount = cKey !== null ? (seenCounts[cKey] || 0) : 0;
+        if (cCount === 0) {
+          chosenIdx = k;
+          break;
+        }
+      }
+    }
+
+    const [picked] = shoe.splice(chosenIdx, 1);
+    hand.push(picked);
+    if (!picked.isPrintedJoker) {
+      const key = `${picked.suit}_${picked.rank}`;
+      if ((seenCounts[key] || 0) >= 1) {
+        duplicatePairs += 1;
+      }
+      seenCounts[key] = (seenCounts[key] || 0) + 1;
+    }
+  }
+
+  return hand;
+}
+
 // When Draw Deck is exhausted, reshuffle Discard Pile (except top card) to form new Draw Deck
 export function reshuffleDiscardPileIntoDeck(discardPile) {
   if (!discardPile || discardPile.length <= 1) {
