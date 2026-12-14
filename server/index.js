@@ -440,7 +440,15 @@ function scheduleKazhuthaNextStep(room) {
         room.leadSuit,
         room.isFirstTrickOfRound,
         remainingAfterMe,
-        room.settings?.botDifficulty || 'medium'
+        room.settings?.botDifficulty || 'medium',
+        {
+          myId: activePlayer.id,
+          players: room.players,
+          knownVoids: room.knownVoids || {},
+          discardedCards: room.discardedCards || [],
+          trickStarterIds: room.trickStarterIds || [],
+          deckCount: room.settings?.deckCount || 1
+        }
       );
       if (!card) return;
       playKazhuthaCard({ roomCode: room.code, playerId: activePlayer.id, cardId: card.id });

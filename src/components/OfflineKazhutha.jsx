@@ -46,6 +46,8 @@ function dealKazhuthaOfflineRound(existingPlayers, roundNumber, settings) {
     currentTurnPlayerId: aceOwner.id,
     turnStartTime: Date.now(),
     discardedCount: 0,
+    discardedCards: [],
+    knownVoids: {},
     lastEventBanner: null,
     pendingTrickResolution: null,
     kazhuthaPlayerId: null,
@@ -132,6 +134,11 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
 
       // 1. Vettu (Cut off-suit!)
       if (!isFirstInTrick && chosenCard.suit !== leadSuit) {
+        const nextKnownVoids = { ...(prev.knownVoids || {}) };
+        const existingVoids = nextKnownVoids[player.id] ? [...nextKnownVoids[player.id]] : [];
+        if (!existingVoids.includes(leadSuit)) existingVoids.push(leadSuit);
+        nextKnownVoids[player.id] = existingVoids;
+
         const victimPlay = findHighestLeadSuitPlay(trick, leadSuit);
         const victimId = victimPlay ? victimPlay.playerId : trick[0].playerId;
         const victimName = victimPlay ? victimPlay.playerName : trick[0].playerName;
@@ -141,6 +148,7 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
           trick,
           leadSuit,
           trickStarterIds,
+          knownVoids: nextKnownVoids,
           lastEventBanner: {
             type: 'vettu',
             text: `💥 വെട്ട്! ${player.name} വെട്ടി — ${victimName} ${trick.length} കാർഡുകൾ എടുക്കണം!`
@@ -203,18 +211,26 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
         const res = prev.pendingTrickResolution;
         const nextPlayers = prev.players.map(p => ({ ...p, hand: [...p.hand] }));
         let discardedCount = prev.discardedCount;
+        let discardedCards = [...(prev.discardedCards || [])];
+        const nextKnownVoids = { ...(prev.knownVoids || {}) };
         let preferredLeaderId = null;
 
         if (res.type === 'vettu') {
           const victim = nextPlayers.find(p => p.id === res.victimId);
           if (victim) {
-            victim.hand = sortKazhuthaHand([...victim.hand, ...prev.trick.map(t => t.card)]);
+            const pickedCards = prev.trick.map(t => t.card);
+            victim.hand = sortKazhuthaHand([...victim.hand, ...pickedCards]);
             victim.status = 'active';
             victim.escapeRank = null;
             preferredLeaderId = victim.id;
+            if (nextKnownVoids[victim.id]) {
+              const pickedSuits = new Set(pickedCards.map(c => c.suit));
+              nextKnownVoids[victim.id] = nextKnownVoids[victim.id].filter(s => !pickedSuits.has(s));
+            }
           }
         } else {
           discardedCount += prev.trick.length;
+          discardedCards.push(...prev.trick.map(t => t.card));
           preferredLeaderId = res.nextLeaderId;
         }
 
@@ -238,6 +254,8 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
             leadSuit: null,
             isFirstTrickOfRound: false,
             discardedCount,
+            discardedCards,
+            knownVoids: nextKnownVoids,
             pendingTrickResolution: null,
             state: 'round_ended',
             currentTurnPlayerId: null,
@@ -258,6 +276,8 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
           leadSuit: null,
           isFirstTrickOfRound: false,
           discardedCount,
+          discardedCards,
+          knownVoids: nextKnownVoids,
           pendingTrickResolution: null,
           currentTurnPlayerId: nextLeader.id,
           trickStarterIds: stillPlaying.map(p => p.id),
@@ -283,7 +303,15 @@ export default function OfflineKazhutha({ onExit, initialSettings, playerName })
         room.leadSuit,
         room.isFirstTrickOfRound,
         remainingAfter,
-        room.settings?.botDifficulty || 'medium'
+        room.settings?.botDifficulty || 'medium',
+        {
+          myId: activeBot.id,
+          players: room.players,
+          knownVoids: room.knownVoids || {},
+          discardedCards: room.discardedCards || [],
+          trickStarterIds: room.trickStarterIds || [],
+          deckCount: room.settings?.deckCount || 1
+        }
       );
       if (chosen) {
         applyPlay(activeBot.id, chosen.id);

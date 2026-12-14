@@ -56,6 +56,8 @@ export function createKazhuthaRoom({ hostId, hostName, settings }) {
     currentTurnPlayerId: null,
     turnStartTime: Date.now(),
     discardedCount: 0,
+    discardedCards: [],
+    knownVoids: {},
     lastEventBanner: null, // { type: 'vettu' | 'cleared' | 'escaped', text }
     pendingTrickResolution: null,
     kazhuthaPlayerId: null,
@@ -137,6 +139,8 @@ export function startKazhuthaRound(roomCode) {
   room.leadSuit = null;
   room.isFirstTrickOfRound = true;
   room.discardedCount = 0;
+  room.discardedCards = [];
+  room.knownVoids = {};
   room.lastEventBanner = null;
   room.pendingTrickResolution = null;
   room.kazhuthaPlayerId = null;
@@ -220,6 +224,13 @@ export function playKazhuthaCard({ roomCode, playerId, cardId }) {
 
   // Check if this play is a VETTU (Cut off-suit)!
   if (!isFirstInTrick && chosenCard.suit !== room.leadSuit) {
+    // Record publicly observed void: cutter has 0 cards of leadSuit
+    if (!room.knownVoids) room.knownVoids = {};
+    if (!room.knownVoids[player.id]) room.knownVoids[player.id] = [];
+    if (!room.knownVoids[player.id].includes(room.leadSuit)) {
+      room.knownVoids[player.id].push(room.leadSuit);
+    }
+
     const victimPlay = findHighestLeadSuitPlay(room.trick, room.leadSuit);
     const victimId = victimPlay ? victimPlay.playerId : room.trick[0].playerId;
     const victimName = victimPlay ? victimPlay.playerName : room.trick[0].playerName;
@@ -285,10 +296,17 @@ export function resolveKazhuthaTrick(roomCode) {
       victim.status = 'active';
       victim.escapeRank = null;
       preferredLeaderId = victim.id;
+      // Victim now holds suits from the picked-up trick -> clear those from victim's knownVoids
+      if (room.knownVoids && room.knownVoids[victim.id]) {
+        const pickedSuits = new Set(pickedCards.map(c => c.suit));
+        room.knownVoids[victim.id] = room.knownVoids[victim.id].filter(s => !pickedSuits.has(s));
+      }
     }
   } else {
     // Cleared! All trick cards leave the round permanently
     room.discardedCount += room.trick.length;
+    if (!room.discardedCards) room.discardedCards = [];
+    room.discardedCards.push(...room.trick.map(t => t.card));
     preferredLeaderId = res.nextLeaderId;
   }
 
